@@ -1,4 +1,4 @@
-import os, sys, threading, queue, subprocess, urllib.request
+import os, sys, threading, queue, subprocess, urllib.request, webbrowser
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
@@ -139,6 +139,7 @@ class App:
         self.cancel_btn = ttk.Button(actions, text="Cancelar", command=self.cancel, state="disabled")
         self.cancel_btn.pack(side="left", padx=8)
         ttk.Button(actions, text="Novo trabalho", command=self.new_job).pack(side="left")
+        ttk.Button(actions, text="Troca de cabeça + cabelo (grátis online)", command=self.open_head_hair_mode).pack(side="left", padx=8)
         ttk.Label(outer, text="Use somente imagens e vídeos com autorização das pessoas retratadas.", foreground="#666").pack(anchor="w", side="bottom")
 
     def file_row(self, parent, label, var, command):
@@ -213,6 +214,21 @@ class App:
         self.target.set("")
         self.progress["value"] = 0
         self.status.set("Novo trabalho pronto.")
+
+    def open_head_hair_mode(self):
+        if self.busy:
+            messagebox.showinfo(APP, "Aguarde ou cancele o processamento atual antes de abrir a troca de cabeça.")
+            return
+        messagebox.showinfo(
+            APP,
+            "A troca de cabeça e cabelo usa GPU gratuita na nuvem Hugging Face.\n\n"
+            "A página abrirá no navegador. Envie nela a foto de referência (cabeça/cabelo) "
+            "e a imagem de destino. O resultado será gerado na página.\n\n"
+            "A modalidade gratuita tem fila e cota diária limitada; não há cobrança automática "
+            "neste aplicativo. O processamento é externo: as imagens serão enviadas ao serviço. "
+            "O modelo é indicado para uso não comercial. Use somente imagens com autorização."
+        )
+        webbrowser.open("https://huggingface.co/spaces/hugging-apps/bfs-best-face-swap")
 
     def poll(self):
         try:
