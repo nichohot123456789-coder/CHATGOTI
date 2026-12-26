@@ -161,7 +161,7 @@ class App:
         self.events.put(("status", msg))
 
     def progress_cb(self, value, msg):
-        self.events.put(("progress", value, msg))
+        self.events.put(("progress", (value, msg)))
 
     def start(self):
         if self.busy: return
@@ -220,10 +220,9 @@ class App:
                 kind, value = self.events.get_nowait()
                 if kind == "status": self.status.set(value)
                 elif kind == "progress":
-                    self.progress["value"] = value
-                    self.status.set(value if isinstance(value, str) else self.status.get())
-                    if isinstance(value, int): self.status.set(self.events.queue[0][2] if self.events.queue and self.events.queue[0][0] == "noop" else self.status.get())
-                    if kind == "progress": self.status.set(self.status.get() if not isinstance(value, str) else value)
+                    percent, msg = value
+                    self.progress["value"] = percent
+                    self.status.set(msg)
                 elif kind in ("done", "cancelled", "error"):
                     self.busy = False
                     self.start_btn.configure(state="normal")
