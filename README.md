@@ -24,3 +24,17 @@ O modelo `inswapper_128.onnx` é baixado na primeira execução para `%USERPROFI
 
 ## Referência técnica
 https://github.com/ramim-kobir/Face-swap-from-video/tree/1.0.0
+
+
+## Troca de cabeça e cabelo (gratuita, online)
+
+O botão Troca de cabeça + cabelo (grátis online) abre uma ferramenta de head swap hospedada no Hugging Face ZeroGPU. Ela foi criada para substituir a cabeça inteira, preservando o cabelo da imagem de referência e adaptando pose, iluminação e enquadramento ao destino.
+
+- Serviço: https://huggingface.co/spaces/hugging-apps/bfs-best-face-swap
+- Serviço usa GPU compartilhada gratuita, sujeita a fila e cotas diárias do Hugging Face. A cota gratuita documentada é limitada; disponibilidade e tempo de espera podem variar.
+- O envio e processamento acontecem fora do ACE SWAPPING PRO: as duas imagens precisam ser carregadas manualmente no navegador e são enviadas ao serviço externo.
+- O modelo base Qwen-Image-2.1 e o LoRA turbo são licenciados para pesquisa/uso não comercial. Não usar para fins comerciais.
+- O modo local de troca facial e o processamento de vídeo continuam separados; o modo de cabeça/cabelo online é para imagem estática.
+- Não há API paga nem cobrança configurada pelo aplicativo. Se a cota gratuita estiver esgotada, aguarde a renovação em vez de ativar créditos pagos.
+
+Use somente imagens de pessoas que autorizaram a edição.
