@@ -9,11 +9,17 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - name: Checkout branch
-        uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 0
+      - name: Download source archive (avoid SHA-1/SHA-256 git checkout mismatch)
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP "source.zip"
+          $extract = Join-Path $env:RUNNER_TEMP "source"
+          Invoke-WebRequest -Uri "https://codeload.github.com/nichohot123456789-coder/CHATGOTI/zip/refs/heads/main" -OutFile $archive
+          Expand-Archive -Path $archive -DestinationPath $extract -Force
+          $root = Get-ChildItem $extract -Directory | Select-Object -First 1
+          if (-not $root) { throw "O arquivo do código-fonte veio vazio." }
+          Copy-Item -Path (Join-Path $root.FullName "*") -Destination $env:GITHUB_WORKSPACE -Recurse -Force
+          if (-not (Test-Path (Join-Path $env:GITHUB_WORKSPACE "app.py"))) { throw "app.py não foi encontrado após extrair o projeto." }
       - uses: actions/setup-python@v5
         with:
           python-version: '3.10'
