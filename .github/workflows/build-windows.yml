@@ -3,11 +3,17 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+permissions:
+  contents: read
 jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.10'
@@ -23,3 +29,4 @@ jobs:
         with:
           name: ACE-SWAPPING-PRO-Windows
           path: dist/ACE SWAPPING PRO/
+          if-no-files-found: error
