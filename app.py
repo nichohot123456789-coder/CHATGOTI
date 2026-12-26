@@ -53,6 +53,8 @@ class FaceEngine:
         if cancel.is_set():
             return
         result = self.swapper.get(target, faces[0], source, paste_back=True)
+        if cancel.is_set():
+            return
         if not self.cv2.imwrite(output_path, result):
             raise RuntimeError("Falha ao salvar o JPG.")
         
@@ -103,8 +105,8 @@ class App:
     def __init__(self, root):
         self.root = root
         root.title(APP)
-        root.geometry("720x570")
-        root.minsize(650, 520)
+        root.geometry("920x600")
+        root.minsize(800, 540)
         self.source = tk.StringVar()
         self.target = tk.StringVar()
         self.mode = tk.StringVar(value="image")
