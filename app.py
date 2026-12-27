@@ -128,6 +128,7 @@ class App:
         ttk.Radiobutton(modes, text="Imagem → imagem (JPG)", variable=self.mode, value="image").pack(anchor="w")
         ttk.Radiobutton(modes, text="Imagem → vídeo (MP4)", variable=self.mode, value="video").pack(anchor="w")
         ttk.Radiobutton(modes, text="Cabeça + cabelo → imagem (CPU, local)", variable=self.mode, value="head").pack(anchor="w")
+        ttk.Radiobutton(modes, text="Cabeça + cabelo → vídeo MP4 (CPU, local)", variable=self.mode, value="head_video").pack(anchor="w")
         files = ttk.LabelFrame(outer, text="Arquivos", padding=12)
         files.pack(fill="x", pady=10)
         self.file_row(files, "Foto com o rosto:", self.source, self.pick_source)
@@ -156,7 +157,7 @@ class App:
         if p: self.source.set(p)
 
     def pick_target(self):
-        types = [("Vídeos", "*.mp4 *.mov *.avi *.mkv")] if self.mode.get() == "video" else [("Imagens", "*.jpg *.jpeg *.png *.webp")]
+        types = [("Vídeos", "*.mp4 *.mov *.avi *.mkv")] if self.mode.get() in ("video", "head_video") else [("Imagens", "*.jpg *.jpeg *.png *.webp")]
         p = filedialog.askopenfilename(filetypes=types)
         if p: self.target.set(p)
 
@@ -174,7 +175,7 @@ class App:
         if not self.target.get() or not Path(self.target.get()).is_file():
             messagebox.showerror(APP, "Escolha um arquivo de destino válido.")
             return
-        ext = ".mp4" if self.mode.get() == "video" else ".jpg"
+        ext = ".mp4" if self.mode.get() in ("video", "head_video") else ".jpg"
         out = filedialog.asksaveasfilename(defaultextension=ext, initialfile="resultado" + ext, filetypes=[("JPG", "*.jpg")] if ext == ".jpg" else [("MP4", "*.mp4")])
         if not out: return
         self.cancel_event.clear()
@@ -252,6 +253,58 @@ class App:
         if not Path(output).is_file():
             raise RuntimeError("O GHOST terminou sem gerar a imagem de saída.")
         log_path.unlink(missing_ok=True)
+
+
+    def run_head_video_cpu(self, output):
+        ghost_dir = Path.home() / ".ace_swapping_pro" / "ghost-2.0"
+        ghost_python = ghost_dir / ".venv" / "Scripts" / "python.exe"
+        processor = ghost_dir / "ace_video_inference.py"
+        if not ghost_python.is_file() or not processor.is_file():
+            raise RuntimeError("Módulo GHOST de vídeo não instalado. Execute INSTALAR_CABECA_CPU.bat novamente.")
+        temp = Path(output).with_name(Path(output).stem + "_sem_audio.mp4")
+        log_path = Path(output).with_suffix(".ghost-video-log.txt")
+        env = os.environ.copy()
+        env["CUDA_VISIBLE_DEVICES"] = ""
+        env["OMP_NUM_THREADS"] = str(max(1, (os.cpu_count() or 2) - 1))
+        env["MKL_NUM_THREADS"] = env["OMP_NUM_THREADS"]
+        command = [str(ghost_python), str(processor), "--source", self.source.get(), "--target", self.target.get(), "--save_path", str(temp)]
+        try:
+            with open(log_path, "w", encoding="utf-8", errors="replace") as log:
+                process = subprocess.Popen(command, cwd=str(ghost_dir), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+                while True:
+                    if self.cancel_event.is_set():
+                        process.terminate()
+                        try: process.wait(timeout=10)
+                        except subprocess.TimeoutExpired:
+                            process.kill()
+                            process.wait()
+                        raise InterruptedError()
+                    line = process.stdout.readline()
+                    if line:
+                        log.write(line)
+                        if line.startswith("FRAME_PROGRESS:"):
+                            _, current, total = line.strip().split(":")
+                            percent = int(int(current) * 90 / max(1, int(total)))
+                            self.progress_cb(percent, f"GHOST cabeça + cabelo: quadro {current}/{total}")
+                    elif process.poll() is not None:
+                        break
+                if process.returncode != 0:
+                    raise RuntimeError("Falha no processamento GHOST de vídeo. Consulte o log: " + str(log_path))
+            if self.cancel_event.is_set():
+                raise InterruptedError()
+            self.status_cb("Restaurando áudio original e finalizando MP4...")
+            cmd = [get_ffmpeg(), "-y", "-i", str(temp), "-i", self.target.get(), "-map", "0:v:0", "-map", "1:a?", "-c:v", "copy", "-c:a", "aac", "-shortest", output]
+            try:
+                subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except Exception:
+                temp.replace(output)
+            else:
+                temp.unlink(missing_ok=True)
+            log_path.unlink(missing_ok=True)
+        except Exception:
+            temp.unlink(missing_ok=True)
+            Path(output).unlink(missing_ok=True)
+            raise
 
     def poll(self):
         try:
