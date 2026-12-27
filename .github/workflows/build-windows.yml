@@ -39,6 +39,7 @@ jobs:
           Copy-Item setup_ghost_cpu.py "dist/ACE SWAPPING PRO/setup_ghost_cpu.py"
           Copy-Item requirements-ghost-cpu.txt "dist/ACE SWAPPING PRO/requirements-ghost-cpu.txt"
           Copy-Item INSTALAR_CABECA_CPU.bat "dist/ACE SWAPPING PRO/INSTALAR_CABECA_CPU.bat"
+          Copy-Item ghost_video.py "dist/ACE SWAPPING PRO/ghost_video.py"
       - uses: actions/upload-artifact@v4
         with:
           name: ACE-SWAPPING-PRO-Windows
