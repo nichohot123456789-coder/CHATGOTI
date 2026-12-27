@@ -115,6 +115,9 @@ class App:
         self.cancel_event = threading.Event()
         self.busy = False
         self.engine = None
+        self.job_source = ""
+        self.job_target = ""
+        self.job_mode = "image"
         self.build()
         root.after(150, self.poll)
 
@@ -178,28 +181,31 @@ class App:
         ext = ".mp4" if self.mode.get() in ("video", "head_video") else ".jpg"
         out = filedialog.asksaveasfilename(defaultextension=ext, initialfile="resultado" + ext, filetypes=[("JPG", "*.jpg")] if ext == ".jpg" else [("MP4", "*.mp4")])
         if not out: return
+        self.job_source = self.source.get()
+        self.job_target = self.target.get()
+        self.job_mode = self.mode.get()
         self.cancel_event.clear()
         self.busy = True
         self.start_btn.configure(state="disabled")
         self.cancel_btn.configure(state="normal")
         self.progress["value"] = 0
-        threading.Thread(target=self.worker, args=(out,), daemon=True).start()
+        threading.Thread(target=self.worker, args=(out, self.job_source, self.job_target, self.job_mode), daemon=True).start()
 
-    def worker(self, output):
+    def worker(self, output, source, target, mode):
         try:
             if self.cancel_event.is_set(): raise InterruptedError()
-            if self.mode.get() == "head":
-                self.run_head_swap_cpu(output)
-            elif self.mode.get() == "head_video":
-                self.run_head_video_cpu(output)
+            if mode == "head":
+                self.run_head_swap_cpu(output, source, target)
+            elif mode == "head_video":
+                self.run_head_video_cpu(output, source, target)
             else:
                 if self.engine is None:
                     self.engine = FaceEngine(self.status_cb)
-                if self.mode.get() == "image":
+                if mode == "image":
                     self.status_cb("Trocando rosto na imagem...")
-                    self.engine.swap_image(self.source.get(), self.target.get(), output, self.cancel_event)
+                    self.engine.swap_image(source, target, output, self.cancel_event)
                 else:
-                    self.engine.swap_video(self.source.get(), self.target.get(), output, self.cancel_event, self.progress_cb)
+                    self.engine.swap_video(source, target, output, self.cancel_event, self.progress_cb)
             if self.cancel_event.is_set():
                 self.events.put(("cancelled", None))
             else:
@@ -223,7 +229,7 @@ class App:
         self.progress["value"] = 0
         self.status.set("Novo trabalho pronto.")
 
-    def run_head_swap_cpu(self, output):
+    def run_head_swap_cpu(self, output, source, target):
         ghost_dir = Path.home() / ".ace_swapping_pro" / "ghost-2.0"
         ghost_python = ghost_dir / ".venv" / "Scripts" / "python.exe"
         inference = ghost_dir / "inference.py"
@@ -235,7 +241,7 @@ class App:
         env["CUDA_VISIBLE_DEVICES"] = ""
         env["OMP_NUM_THREADS"] = str(max(1, (os.cpu_count() or 2) - 1))
         env["MKL_NUM_THREADS"] = env["OMP_NUM_THREADS"]
-        command = [str(ghost_python), str(inference), "--source", self.source.get(), "--target", self.target.get(), "--save_path", output, "--no_enhancer"]
+        command = [str(ghost_python), str(inference), "--source", source, "--target", target, "--save_path", output, "--no_enhancer"]
         with open(log_path, "w", encoding="utf-8", errors="replace") as log:
             process = subprocess.Popen(command, cwd=str(ghost_dir), env=env, stdout=log, stderr=subprocess.STDOUT)
             while process.poll() is None:
@@ -257,7 +263,7 @@ class App:
         log_path.unlink(missing_ok=True)
 
 
-    def run_head_video_cpu(self, output):
+    def run_head_video_cpu(self, output, source, target):
         ghost_dir = Path.home() / ".ace_swapping_pro" / "ghost-2.0"
         ghost_python = ghost_dir / ".venv" / "Scripts" / "python.exe"
         processor = ghost_dir / "ace_video_inference.py"
@@ -269,7 +275,7 @@ class App:
         env["CUDA_VISIBLE_DEVICES"] = ""
         env["OMP_NUM_THREADS"] = str(max(1, (os.cpu_count() or 2) - 1))
         env["MKL_NUM_THREADS"] = env["OMP_NUM_THREADS"]
-        command = [str(ghost_python), str(processor), "--source", self.source.get(), "--target", self.target.get(), "--save_path", str(temp)]
+        command = [str(ghost_python), str(processor), "--source", source, "--target", target, "--save_path", str(temp)]
         try:
             with open(log_path, "w", encoding="utf-8", errors="replace") as log:
                 process = subprocess.Popen(command, cwd=str(ghost_dir), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", bufsize=1)
@@ -309,7 +315,7 @@ class App:
             if self.cancel_event.is_set():
                 raise InterruptedError()
             self.status_cb("Restaurando áudio original e finalizando MP4...")
-            cmd = [get_ffmpeg(), "-y", "-i", str(temp), "-i", self.target.get(), "-map", "0:v:0", "-map", "1:a?", "-c:v", "copy", "-c:a", "aac", "-shortest", output]
+            cmd = [get_ffmpeg(), "-y", "-i", str(temp), "-i", target, "-map", "0:v:0", "-map", "1:a?", "-c:v", "copy", "-c:a", "aac", "-shortest", output]
             try:
                 subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             except Exception:
