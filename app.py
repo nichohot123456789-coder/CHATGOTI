@@ -26,6 +26,7 @@ class FaceEngine:
         model_dir = Path.home() / ".ace_swapping_pro" / "models"
         model_dir.mkdir(parents=True, exist_ok=True)
         model_path = model_dir / "inswapper_128.onnx"
+        self.model_path = model_path
         if not model_path.exists():
             self.status("Baixando modelo de troca de rosto (primeira execução)...")
             temporary = model_path.with_suffix(".onnx.part")
@@ -71,6 +72,18 @@ class FaceEngine:
         self.device = "CPU"
         self.status("IA pronta em CPU.")
 
+    def _activate_cpu(self):
+        import insightface
+        from insightface.app import FaceAnalysis
+        self.status("A GPU falhou durante a inferencia; alternando para CPU...")
+        self.app = FaceAnalysis(name="buffalo_l", providers=["CPUExecutionProvider"])
+        self.app.prepare(ctx_id=-1, det_size=(640, 640))
+        self.swapper = insightface.model_zoo.get_model(
+            str(self.model_path), download=False, providers=["CPUExecutionProvider"]
+        )
+        self.device = "CPU"
+        self.status("Continuando o trabalho em CPU.")
+
     def source_face(self, path):
         img = self.cv2.imread(path)
         if img is None:
@@ -85,12 +98,24 @@ class FaceEngine:
         target = self.cv2.imread(target_path)
         if target is None:
             raise RuntimeError("Não foi possível abrir a imagem de destino.")
-        faces = self.app.get(target)
-        if not faces:
-            raise RuntimeError("Nenhum rosto foi encontrado na imagem de destino.")
-        if cancel.is_set():
-            return
-        result = self.swapper.get(target, faces[0], source, paste_back=True)
+        try:
+            faces = self.app.get(target)
+            if not faces:
+                raise RuntimeError("Nenhum rosto foi encontrado na imagem de destino.")
+            if cancel.is_set():
+                return
+            result = self.swapper.get(target, faces[0], source, paste_back=True)
+        except Exception:
+            if self.device != "GPU (DirectML)":
+                raise
+            self._activate_cpu()
+            source = self.source_face(source_path)
+            faces = self.app.get(target)
+            if not faces:
+                raise RuntimeError("Nenhum rosto foi encontrado na imagem de destino.")
+            if cancel.is_set():
+                return
+            result = self.swapper.get(target, faces[0], source, paste_back=True)
         if cancel.is_set():
             return
         if not self.cv2.imwrite(output_path, result):
@@ -116,9 +141,18 @@ class FaceEngine:
                 ok, frame = cap.read()
                 if not ok:
                     break
-                faces = self.app.get(frame)
-                if faces:
-                    frame = self.swapper.get(frame, faces[0], source, paste_back=True)
+                try:
+                    faces = self.app.get(frame)
+                    if faces:
+                        frame = self.swapper.get(frame, faces[0], source, paste_back=True)
+                except Exception:
+                    if self.device != "GPU (DirectML)":
+                        raise
+                    self._activate_cpu()
+                    source = self.source_face(source_path)
+                    faces = self.app.get(frame)
+                    if faces:
+                        frame = self.swapper.get(frame, faces[0], source, paste_back=True)
                 writer.write(frame)
                 count += 1
                 if total:
