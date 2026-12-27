@@ -109,7 +109,7 @@ def main():
     ]
     missing = [str(p) for p in required_weights if not p.is_file() or p.stat().st_size < 1024]
     if missing:
-        raise RuntimeError("Pesos ausentes ou incompletos:\\n" + "\\n".join(missing))
+        raise RuntimeError("Pesos ausentes ou incompletos:\n" + "\n".join(missing))
     run([PYTHON, "-c", "import torch; assert not torch.cuda.is_available(); import app; assert hasattr(app, 'GhostPipeline'); print('GHOST CPU import OK')"], cwd=GHOST_DIR)
     print("\nInstalação concluída. Abra o ACE SWAPPING PRO e selecione 'Cabeça + cabelo'.", flush=True)
 
