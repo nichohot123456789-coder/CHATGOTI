@@ -55,6 +55,16 @@ def main():
     if "normalize_and_torch(arc, use_cuda=False)" not in inference_text or "normalize_and_torch(wide, use_cuda=False)" not in inference_text:
         raise RuntimeError("Não foi possível aplicar a correção de execução CPU no GHOST.")
     inference_utils.write_text(inference_text, encoding="utf-8")
+    # The reusable Gradio pipeline calls normalize_and_torch without an explicit
+    # device flag. Default it to CPU so image and video inference never call .cuda().
+    inference_text = inference_utils.read_text(encoding="utf-8")
+    inference_text = inference_text.replace("def normalize_and_torch(image: np.ndarray, use_cuda = True)", "def normalize_and_torch(image: np.ndarray, use_cuda = False)")
+    inference_utils.write_text(inference_text, encoding="utf-8")
+
+    video_source = PROJECT_DIR / "ghost_video.py"
+    if not video_source.is_file():
+        raise RuntimeError("ghost_video.py não foi encontrado no pacote.")
+    shutil.copy2(video_source, GHOST_DIR / "ace_video_inference.py")
 
     if not PYTHON.is_file():
         run([sys.executable, "-m", "venv", VENV])
