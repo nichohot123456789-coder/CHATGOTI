@@ -19,6 +19,7 @@ def get_ffmpeg():
 class FaceEngine:
     def __init__(self, status):
         import cv2
+        import onnxruntime as ort
         import insightface
         from insightface.app import FaceAnalysis
         self.cv2, self.status = cv2, status
@@ -27,11 +28,48 @@ class FaceEngine:
         model_path = model_dir / "inswapper_128.onnx"
         if not model_path.exists():
             self.status("Baixando modelo de troca de rosto (primeira execução)...")
-            urllib.request.urlretrieve(MODEL_URL, model_path)
-        self.status("Inicializando IA (modo CPU compatível)...")
+            temporary = model_path.with_suffix(".onnx.part")
+            urllib.request.urlretrieve(MODEL_URL, temporary)
+            temporary.replace(model_path)
+
+        available = ort.get_available_providers()
+        # DirectML usa a API DirectX 12 e nao exige instalar CUDA/cuDNN.
+        # A GTX 1060 e placas DX12 podem usar esse caminho; CPU fica como fallback.
+        if os.name == "nt" and "DmlExecutionProvider" in available:
+            try:
+                self.status("Testando aceleracao da GPU (DirectML)...")
+                providers = ["DmlExecutionProvider", "CPUExecutionProvider"]
+                gpu_app = FaceAnalysis(name="buffalo_l", providers=providers)
+                gpu_app.prepare(ctx_id=0, det_size=(640, 640))
+                gpu_swapper = insightface.model_zoo.get_model(
+                    str(model_path), download=False, providers=providers
+                )
+                # A sessao do modelo deve manter o provider DirectML ativo.
+                active = set()
+                for model in getattr(gpu_app, "models", {}).values():
+                    session = getattr(model, "session", None)
+                    if session is not None:
+                        active.update(session.get_providers())
+                swap_session = getattr(gpu_swapper, "session", None)
+                if swap_session is not None:
+                    active.update(swap_session.get_providers())
+                if "DmlExecutionProvider" not in active:
+                    raise RuntimeError("DirectML nao foi ativado nas sessoes ONNX.")
+                self.app, self.swapper = gpu_app, gpu_swapper
+                self.device = "GPU (DirectML)"
+                self.status("GPU ativada via DirectML. CPU disponivel como fallback.")
+                return
+            except Exception as exc:
+                self.status("GPU indisponivel; alternando para CPU: " + str(exc)[:180])
+
+        self.status("Inicializando IA na CPU...")
         self.app = FaceAnalysis(name="buffalo_l", providers=["CPUExecutionProvider"])
         self.app.prepare(ctx_id=-1, det_size=(640, 640))
-        self.swapper = insightface.model_zoo.get_model(str(model_path), download=False, providers=["CPUExecutionProvider"])
+        self.swapper = insightface.model_zoo.get_model(
+            str(model_path), download=False, providers=["CPUExecutionProvider"]
+        )
+        self.device = "CPU"
+        self.status("IA pronta em CPU.")
 
     def source_face(self, path):
         img = self.cv2.imread(path)
