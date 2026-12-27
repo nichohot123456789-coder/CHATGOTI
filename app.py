@@ -127,6 +127,7 @@ class App:
         modes.pack(fill="x", pady=6)
         ttk.Radiobutton(modes, text="Imagem → imagem (JPG)", variable=self.mode, value="image").pack(anchor="w")
         ttk.Radiobutton(modes, text="Imagem → vídeo (MP4)", variable=self.mode, value="video").pack(anchor="w")
+        ttk.Radiobutton(modes, text="Cabeça + cabelo → imagem (CPU, local)", variable=self.mode, value="head").pack(anchor="w")
         files = ttk.LabelFrame(outer, text="Arquivos", padding=12)
         files.pack(fill="x", pady=10)
         self.file_row(files, "Foto com o rosto:", self.source, self.pick_source)
@@ -141,7 +142,6 @@ class App:
         self.cancel_btn = ttk.Button(actions, text="Cancelar", command=self.cancel, state="disabled")
         self.cancel_btn.pack(side="left", padx=8)
         ttk.Button(actions, text="Novo trabalho", command=self.new_job).pack(side="left")
-        ttk.Button(actions, text="Troca de cabeça + cabelo (grátis online)", command=self.open_head_hair_mode).pack(side="left", padx=8)
         ttk.Label(outer, text="Use somente imagens e vídeos com autorização das pessoas retratadas.", foreground="#666").pack(anchor="w", side="bottom")
 
     def file_row(self, parent, label, var, command):
@@ -156,7 +156,7 @@ class App:
         if p: self.source.set(p)
 
     def pick_target(self):
-        types = [("Imagens", "*.jpg *.jpeg *.png *.webp")] if self.mode.get() == "image" else [("Vídeos", "*.mp4 *.mov *.avi *.mkv")]
+        types = [("Vídeos", "*.mp4 *.mov *.avi *.mkv")] if self.mode.get() == "video" else [("Imagens", "*.jpg *.jpeg *.png *.webp")]
         p = filedialog.askopenfilename(filetypes=types)
         if p: self.target.set(p)
 
@@ -174,7 +174,7 @@ class App:
         if not self.target.get() or not Path(self.target.get()).is_file():
             messagebox.showerror(APP, "Escolha um arquivo de destino válido.")
             return
-        ext = ".jpg" if self.mode.get() == "image" else ".mp4"
+        ext = ".mp4" if self.mode.get() == "video" else ".jpg"
         out = filedialog.asksaveasfilename(defaultextension=ext, initialfile="resultado" + ext, filetypes=[("JPG", "*.jpg")] if ext == ".jpg" else [("MP4", "*.mp4")])
         if not out: return
         self.cancel_event.clear()
@@ -186,14 +186,17 @@ class App:
 
     def worker(self, output):
         try:
-            if self.engine is None:
-                self.engine = FaceEngine(self.status_cb)
             if self.cancel_event.is_set(): raise InterruptedError()
-            if self.mode.get() == "image":
-                self.status_cb("Trocando rosto na imagem...")
-                self.engine.swap_image(self.source.get(), self.target.get(), output, self.cancel_event)
+            if self.mode.get() == "head":
+                self.run_head_swap_cpu(output)
             else:
-                self.engine.swap_video(self.source.get(), self.target.get(), output, self.cancel_event, self.progress_cb)
+                if self.engine is None:
+                    self.engine = FaceEngine(self.status_cb)
+                if self.mode.get() == "image":
+                    self.status_cb("Trocando rosto na imagem...")
+                    self.engine.swap_image(self.source.get(), self.target.get(), output, self.cancel_event)
+                else:
+                    self.engine.swap_video(self.source.get(), self.target.get(), output, self.cancel_event, self.progress_cb)
             if self.cancel_event.is_set():
                 self.events.put(("cancelled", None))
             else:
@@ -217,20 +220,38 @@ class App:
         self.progress["value"] = 0
         self.status.set("Novo trabalho pronto.")
 
-    def open_head_hair_mode(self):
-        if self.busy:
-            messagebox.showinfo(APP, "Aguarde ou cancele o processamento atual antes de abrir a troca de cabeça.")
-            return
-        messagebox.showinfo(
-            APP,
-            "A troca de cabeça e cabelo usa GPU gratuita na nuvem Hugging Face.\n\n"
-            "A página abrirá no navegador. Envie nela a foto de referência (cabeça/cabelo) "
-            "e a imagem de destino. O resultado será gerado na página.\n\n"
-            "A modalidade gratuita tem fila e cota diária limitada; não há cobrança automática "
-            "neste aplicativo. O processamento é externo: as imagens serão enviadas ao serviço. "
-            "O modelo é indicado para uso não comercial. Use somente imagens com autorização."
-        )
-        webbrowser.open("https://huggingface.co/spaces/hugging-apps/bfs-best-face-swap")
+    def run_head_swap_cpu(self, output):
+        ghost_dir = Path.home() / ".ace_swapping_pro" / "ghost-2.0"
+        ghost_python = ghost_dir / ".venv" / "Scripts" / "python.exe"
+        inference = ghost_dir / "inference.py"
+        if not ghost_python.is_file() or not inference.is_file():
+            raise RuntimeError("Módulo local não instalado. Execute INSTALAR_CABECA_CPU.bat primeiro.")
+        self.status_cb("Carregando GHOST 2.0 em modo CPU. A primeira execução pode demorar...")
+        log_path = Path(output).with_suffix(".ghost-log.txt")
+        env = os.environ.copy()
+        env["CUDA_VISIBLE_DEVICES"] = ""
+        env["OMP_NUM_THREADS"] = str(max(1, (os.cpu_count() or 2) - 1))
+        env["MKL_NUM_THREADS"] = env["OMP_NUM_THREADS"]
+        command = [str(ghost_python), str(inference), "--source", self.source.get(), "--target", self.target.get(), "--save_path", output, "--no_enhancer"]
+        with open(log_path, "w", encoding="utf-8", errors="replace") as log:
+            process = subprocess.Popen(command, cwd=str(ghost_dir), env=env, stdout=log, stderr=subprocess.STDOUT)
+            while process.poll() is None:
+                if self.cancel_event.wait(1):
+                    process.terminate()
+                    try:
+                        process.wait(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait()
+                    Path(output).unlink(missing_ok=True)
+                    raise InterruptedError()
+                self.progress_cb(10, "GHOST 2.0 processando cabeça e cabelo na CPU...")
+        if process.returncode != 0:
+            details = log_path.read_text(encoding="utf-8", errors="replace")[-3500:]
+            raise RuntimeError("Falha na troca de cabeça/cabelo.\n" + details)
+        if not Path(output).is_file():
+            raise RuntimeError("O GHOST terminou sem gerar a imagem de saída.")
+        log_path.unlink(missing_ok=True)
 
     def poll(self):
         try:
