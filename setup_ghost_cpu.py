@@ -94,6 +94,9 @@ def main():
 
     run([PYTHON, "-m", "pip", "install", "--upgrade", "pip", "setuptools", "wheel"])
     run([PYTHON, "-m", "pip", "install", "torch==2.6.0", "torchvision==0.21.0", "--index-url", "https://download.pytorch.org/whl/cpu"])
+    # Use a prebuilt Windows/Python 3.10 wheel to avoid compiling InsightFace C++ extensions.
+    insightface_wheel = "https://github.com/Gourieff/Assets/raw/main/Insightface/insightface-0.7.3-cp310-cp310-win_amd64.whl"
+    run([PYTHON, "-m", "pip", "install", insightface_wheel])
     run([PYTHON, "-m", "pip", "install", "-r", PROJECT_DIR / "requirements-ghost-cpu.txt"])
     print("\nBaixando os pesos e modelos necessários. Isso pode ocupar vários GB e demorar.", flush=True)
     run([PYTHON, GHOST_DIR / "download_weights.py"], cwd=GHOST_DIR)
