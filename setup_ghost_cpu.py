@@ -21,14 +21,44 @@ def run(args, cwd=None):
 def download(url, destination, attempts=3):
     temporary = destination.with_suffix(destination.suffix + ".part")
     last_error = None
+    destination.parent.mkdir(parents=True, exist_ok=True)
     for attempt in range(1, attempts + 1):
+        downloaded = 0
         try:
             temporary.unlink(missing_ok=True)
-            urllib.request.urlretrieve(url, temporary)
+            request = urllib.request.Request(
+                url, headers={"User-Agent": "ACE-SWAPPING-PRO-Installer/1.0"}
+            )
+            with urllib.request.urlopen(request, timeout=45) as response:
+                total = int(response.headers.get("Content-Length") or 0)
+                with temporary.open("wb") as output:
+                    while True:
+                        chunk = response.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        output.write(chunk)
+                        downloaded += len(chunk)
+                        current_mb = downloaded / (1024 * 1024)
+                        if total:
+                            percent = min(100, downloaded * 100 // total)
+                            total_mb = total / (1024 * 1024)
+                            print(
+                                f"\\rDownload: {percent:3d}% ({current_mb:.1f}/{total_mb:.1f} MB)",
+                                end="", flush=True,
+                            )
+                        else:
+                            print(f"\\rDownload: {current_mb:.1f} MB", end="", flush=True)
+            if total and downloaded != total:
+                raise IOError(f"Download incompleto: {downloaded} de {total} bytes.")
+            if downloaded == 0:
+                raise IOError("O servidor retornou um arquivo vazio.")
+            print("", flush=True)
             temporary.replace(destination)
             return
         except Exception as exc:
+            print("", flush=True)
             last_error = exc
+            temporary.unlink(missing_ok=True)
             print(f"Falha no download ({attempt}/{attempts}): {exc}", flush=True)
     raise RuntimeError(f"Não foi possível baixar {url}: {last_error}")
 
