@@ -190,6 +190,8 @@ class App:
             if self.cancel_event.is_set(): raise InterruptedError()
             if self.mode.get() == "head":
                 self.run_head_swap_cpu(output)
+            elif self.mode.get() == "head_video":
+                self.run_head_video_cpu(output)
             else:
                 if self.engine is None:
                     self.engine = FaceEngine(self.status_cb)
