@@ -48,6 +48,11 @@ jobs:
           Copy-Item requirements-ghost-cpu.txt "dist/ACE SWAPPING PRO/requirements-ghost-cpu.txt"
           Copy-Item INSTALAR_CABECA_CPU.bat "dist/ACE SWAPPING PRO/INSTALAR_CABECA_CPU.bat"
           Copy-Item ghost_video.py "dist/ACE SWAPPING PRO/ghost_video.py"
+          $pythonInstaller = Join-Path $env:RUNNER_TEMP "python-3.10.11-amd64.exe"
+          Invoke-WebRequest -Uri "https://www.python.org/ftp/python/3.10.11/python-3.10.11-amd64.exe" -OutFile $pythonInstaller
+          $signature = Get-AuthenticodeSignature -LiteralPath $pythonInstaller
+          if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notlike "*Python Software Foundation*") { throw "Assinatura do instalador oficial do Python invalida." }
+          Copy-Item $pythonInstaller "dist/ACE SWAPPING PRO/python-3.10.11-amd64.exe"
       - uses: actions/upload-artifact@v4
         with:
           name: ACE-SWAPPING-PRO-Windows
