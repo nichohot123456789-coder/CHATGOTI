@@ -51,3 +51,4 @@ O instalador baixa uma versão fixada do código GHOST 2.0, cria os arquivos e m
 - O modelo e os pesos de terceiros mantêm suas próprias licenças e condições de uso. Verifique-as antes de qualquer uso comercial ou redistribuição.
 - Use somente imagens de pessoas que autorizaram a edição.
 
+<!-- Rebuild trigger: validate latest ACE SWAPPING PRO improvements. -->
