@@ -9,6 +9,7 @@ Aplicativo Windows para troca de rosto em imagens e vídeos, baseado no InsightF
 - Cancelar: solicita interrupção do processamento.
 - Cabeça + cabelo → imagem: GHOST 2.0 em CPU, com pesos instalados localmente.
 - Cabeça + cabelo → vídeo: processa os quadros com o pipeline GHOST e tenta preservar o áudio original.
+- Aceleração automática do face swap por GPU via DirectML quando o driver e a placa oferecem suporte; caso contrário, usa CPU.
 - Interface gráfica em português.
 
 ## Requisitos de build
@@ -18,8 +19,10 @@ Execute `build_windows.bat`. O executável será criado em `dist/ACE SWAPPING PR
 
 Também há um workflow em GitHub Actions que gera o executável e publica o resultado como artefato da execução.
 
-## GPU
-A versão atual do pipeline de troca de rosto usa ONNX Runtime CPU e o GHOST 2.0 está configurado em PyTorch CPU. A GTX 1060 3 GB não é ativada automaticamente nesta versão. Isso evita falhas por falta de VRAM ou incompatibilidade de CUDA/cuDNN. Portanto, a inclusão do instalador automático do Python não significa que o processamento GPU já esteja habilitado.
+## GPU e compatibilidade
+O face swap tradicional (InsightFace/inswapper) tenta usar ONNX Runtime DirectML automaticamente e mantém CPU como fallback. DirectML usa DirectX 12, não exige instalar CUDA/cuDNN manualmente e suporta GPUs NVIDIA Kepler ou superiores; a GTX 1060 é dessa família. O driver NVIDIA atualizado e o runtime do Windows continuam necessários. A VRAM de 3 GB pode limitar imagens grandes e vídeos; se o DirectML não inicializar, o programa volta para CPU.
+
+A troca de cabeça + cabelo GHOST 2.0 permanece em PyTorch CPU nesta versão. Não é correto prometer aceleração CUDA para o GHOST na GTX 1060 3 GB sem validar consumo de memória e inferência real.
 
 ## Modelos e uso responsável
 O modelo `inswapper_128.onnx` é baixado na primeira execução para `%USERPROFILE%\.ace_swapping_pro\models`. O uso e a redistribuição do modelo devem respeitar os termos/licenças do respectivo fornecedor. Use somente rostos de pessoas que autorizaram o uso e identifique conteúdo sintético quando necessário.
@@ -39,13 +42,14 @@ O modo **Cabeça + cabelo → imagem (CPU, local)** usa o GHOST 2.0 para transfe
 4. O script cria um ambiente Python isolado, instala as dependências e baixa os pesos do GHOST 2.0.
 5. Abra o ACE SWAPPING PRO e selecione **Cabeça + cabelo → imagem (CPU, local)**.
 
-O instalador verifica a arquitetura e a versão do Python antes de continuar. O ambiente virtual do GHOST fica em `%USERPROFILE%\.ace_swapping_pro\ghost-2.0\.venv`. O download dos modelos pode ocupar vários GB e exige internet na instalação inicial.
+O ambiente virtual do GHOST fica em `%USERPROFILE%\.ace_swapping_pro\ghost-2.0\.venv`. O download dos modelos pode ocupar vários GB e exige internet na instalação inicial.
 
 ### Limitações importantes
 
-- A GTX 1060 não será usada no modo GHOST desta versão. O processamento é feito pelo i5-12400F e pode demorar vários minutos por imagem.
+- A GTX 1060 pode acelerar o face swap tradicional via DirectML, mas não é usada pelo GHOST nesta versão.
 - O modo GHOST para vídeo pode ser muito lento em CPU e ainda requer validação em vídeos reais.
-- O instalador valida os arquivos principais e importa o pipeline em CPU, mas isso não substitui um teste de inferência com uma foto real.
-- A instalação pode falhar se uma dependência ou checkpoint upstream mudar. O projeto ainda precisa de teste completo no Windows antes de considerar o modo validado.
+- A instalação valida os arquivos principais e importa o pipeline em CPU, mas isso não substitui um teste de inferência com uma foto real.
+- A aceleração DirectML precisa ser confirmada no PC com a GTX 1060; o build de CI apenas verifica que o provedor foi empacotado. A VRAM de 3 GB pode limitar certos tamanhos de imagem/vídeo e o app mantém fallback CPU.
+- A instalação pode falhar se uma dependência ou checkpoint upstream mudar. O projeto ainda precisa de teste completo no Windows antes de considerar todos os modos validados.
 - Modelos e pesos de terceiros mantêm suas próprias licenças e condições de uso. Verifique-as antes de uso comercial ou redistribuição.
 - Use somente imagens de pessoas que autorizaram a edição.
