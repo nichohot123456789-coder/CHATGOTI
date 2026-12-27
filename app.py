@@ -272,26 +272,40 @@ class App:
         command = [str(ghost_python), str(processor), "--source", self.source.get(), "--target", self.target.get(), "--save_path", str(temp)]
         try:
             with open(log_path, "w", encoding="utf-8", errors="replace") as log:
-                process = subprocess.Popen(command, cwd=str(ghost_dir), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
-                while True:
-                    if self.cancel_event.is_set():
+                process = subprocess.Popen(command, cwd=str(ghost_dir), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", bufsize=1)
+                lines = queue.Queue()
+                def read_output():
+                    try:
+                        for item in process.stdout:
+                            lines.put(item)
+                    finally:
+                        lines.put(None)
+                threading.Thread(target=read_output, daemon=True).start()
+                stream_done = False
+                while process.poll() is None or not stream_done:
+                    if self.cancel_event.wait(0.15):
                         process.terminate()
                         try: process.wait(timeout=10)
                         except subprocess.TimeoutExpired:
                             process.kill()
                             process.wait()
                         raise InterruptedError()
-                    line = process.stdout.readline()
-                    if line:
+                    try:
+                        line = lines.get_nowait()
+                    except queue.Empty:
+                        continue
+                    if line is None:
+                        stream_done = True
+                    else:
                         log.write(line)
+                        log.flush()
                         if line.startswith("FRAME_PROGRESS:"):
                             _, current, total = line.strip().split(":")
                             percent = int(int(current) * 90 / max(1, int(total)))
                             self.progress_cb(percent, f"GHOST cabeça + cabelo: quadro {current}/{total}")
-                    elif process.poll() is not None:
-                        break
                 if process.returncode != 0:
-                    raise RuntimeError("Falha no processamento GHOST de vídeo. Consulte o log: " + str(log_path))
+                    details = log_path.read_text(encoding="utf-8", errors="replace")[-3500:]
+                    raise RuntimeError("Falha no processamento GHOST de vídeo.\\n" + details)
             if self.cancel_event.is_set():
                 raise InterruptedError()
             self.status_cb("Restaurando áudio original e finalizando MP4...")
