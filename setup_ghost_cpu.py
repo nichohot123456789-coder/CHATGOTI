@@ -18,8 +18,24 @@ def run(args, cwd=None):
     print("\n>", " ".join(map(str, args)), flush=True)
     subprocess.check_call(list(map(str, args)), cwd=str(cwd) if cwd else None)
 
+def download(url, destination, attempts=3):
+    temporary = destination.with_suffix(destination.suffix + ".part")
+    last_error = None
+    for attempt in range(1, attempts + 1):
+        try:
+            temporary.unlink(missing_ok=True)
+            urllib.request.urlretrieve(url, temporary)
+            temporary.replace(destination)
+            return
+        except Exception as exc:
+            last_error = exc
+            print(f"Falha no download ({attempt}/{attempts}): {exc}", flush=True)
+    raise RuntimeError(f"Não foi possível baixar {url}: {last_error}")
+
 def main():
-    if sys.version_info[:2] != (3, 10):
+    if os.name != "nt":
+        raise SystemExit("Este instalador foi feito para Windows 10/11.")
+    if sys.version_info[:2] != (3, 10) or sys.maxsize <= 2**32:
         raise SystemExit("Instale Python 3.10 de 64 bits e execute novamente.")
     APP_HOME.mkdir(parents=True, exist_ok=True)
     required_repo_files = [GHOST_DIR / "inference.py", GHOST_DIR / "app.py", GHOST_DIR / "download_weights.py"]
@@ -27,7 +43,7 @@ def main():
         archive = APP_HOME / "ghost-2.0.zip"
         temp = APP_HOME / "ghost-extract"
         print("Baixando o código do GHOST 2.0...", flush=True)
-        urllib.request.urlretrieve(REPO_ZIP, archive)
+        download(REPO_ZIP, archive)
         shutil.rmtree(temp, ignore_errors=True)
         temp.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(archive) as z:
