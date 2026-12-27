@@ -58,7 +58,7 @@ def main():
     # The reusable Gradio pipeline calls normalize_and_torch without an explicit
     # device flag. Default it to CPU so image and video inference never call .cuda().
     inference_text = inference_utils.read_text(encoding="utf-8")
-    inference_text = inference_text.replace("def normalize_and_torch(image: np.ndarray, use_cuda = True)", "def normalize_and_torch(image: np.ndarray, use_cuda = False)")
+    inference_text = inference_text.replace("use_cuda = True", "use_cuda = False")
     inference_utils.write_text(inference_text, encoding="utf-8")
 
     video_source = PROJECT_DIR / "ghost_video.py"
