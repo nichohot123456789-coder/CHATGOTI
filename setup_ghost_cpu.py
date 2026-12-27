@@ -43,11 +43,11 @@ def download(url, destination, attempts=3):
                             percent = min(100, downloaded * 100 // total)
                             total_mb = total / (1024 * 1024)
                             print(
-                                f"\\rDownload: {percent:3d}% ({current_mb:.1f}/{total_mb:.1f} MB)",
+                                f"\rDownload: {percent:3d}% ({current_mb:.1f}/{total_mb:.1f} MB)",
                                 end="", flush=True,
                             )
                         else:
-                            print(f"\\rDownload: {current_mb:.1f} MB", end="", flush=True)
+                            print(f"\rDownload: {current_mb:.1f} MB", end="", flush=True)
             if total and downloaded != total:
                 raise IOError(f"Download incompleto: {downloaded} de {total} bytes.")
             if downloaded == 0:
