@@ -43,7 +43,7 @@ O instalador cria os arquivos do GHOST 2.0 e os modelos em `%USERPROFILE%\\.ace_
 ### Limitações importantes
 
 - A GTX 1060 não será usada nesse modo. O processamento é feito pelo i5-12400F e pode demorar vários minutos por imagem.
-- O modo GHOST é somente para imagem estática; a troca de rosto em vídeo continua no fluxo original.
+- O modo GHOST para vídeo processa os quadros individualmente com o pipeline persistente; por ser uma IA pesada, a execução em CPU pode ser muito lenta e ainda requer validação em vídeos reais.
 - A primeira instalação pode falhar se uma dependência ou um checkpoint upstream mudar. O projeto ainda precisa de teste completo no Windows antes de considerar o modo validado.
 - O modelo e os pesos de terceiros mantêm suas próprias licenças e condições de uso. Verifique-as antes de qualquer uso comercial ou redistribuição.
 - Use somente imagens de pessoas que autorizaram a edição.
