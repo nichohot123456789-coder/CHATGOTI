@@ -30,6 +30,12 @@ jobs:
         run: |
           python -m pip install --upgrade pip setuptools wheel
           pip install -r requirements.txt
+          # InsightFace may pull the CPU runtime as a dependency. Replace it
+          # after dependency resolution so only the DirectML distribution owns
+          # the shared onnxruntime module in the packaged application.
+          pip uninstall -y onnxruntime
+          pip install --no-deps --force-reinstall onnxruntime-directml==1.20.1
+          python -c "import onnxruntime as ort; print('ONNX providers:', ort.get_available_providers()); assert 'DmlExecutionProvider' in ort.get_available_providers()"
           pip install pyinstaller
       - name: Validate Python sources
         run: python -m compileall -q app.py ghost_video.py setup_ghost_cpu.py
