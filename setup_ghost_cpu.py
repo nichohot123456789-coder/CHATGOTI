@@ -6,7 +6,8 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-REPO_ZIP = "https://codeload.github.com/start-life/ghost-2.0/zip/refs/heads/main"
+GHOST_COMMIT = "e3dce3e11585148d06923562a4cc0ad82767355d"
+REPO_ZIP = f"https://codeload.github.com/start-life/ghost-2.0/zip/{GHOST_COMMIT}"
 APP_HOME = Path.home() / ".ace_swapping_pro"
 GHOST_DIR = APP_HOME / "ghost-2.0"
 VENV = GHOST_DIR / ".venv"
@@ -21,7 +22,8 @@ def main():
     if sys.version_info[:2] != (3, 10):
         raise SystemExit("Instale Python 3.10 de 64 bits e execute novamente.")
     APP_HOME.mkdir(parents=True, exist_ok=True)
-    if not (GHOST_DIR / "inference.py").is_file():
+    required_repo_files = [GHOST_DIR / "inference.py", GHOST_DIR / "app.py", GHOST_DIR / "download_weights.py"]
+    if not all(p.is_file() for p in required_repo_files):
         archive = APP_HOME / "ghost-2.0.zip"
         temp = APP_HOME / "ghost-extract"
         print("Baixando o código do GHOST 2.0...", flush=True)
@@ -29,6 +31,9 @@ def main():
         shutil.rmtree(temp, ignore_errors=True)
         temp.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(archive) as z:
+            bad_member = z.testzip()
+            if bad_member:
+                raise RuntimeError(f"Arquivo GHOST corrompido: {bad_member}")
             z.extractall(temp)
         roots = list(temp.glob("ghost-2.0-*"))
         if not roots:
@@ -59,6 +64,8 @@ def main():
     # device flag. Default it to CPU so image and video inference never call .cuda().
     inference_text = inference_utils.read_text(encoding="utf-8")
     inference_text = inference_text.replace("use_cuda = True", "use_cuda = False")
+    if "use_cuda = True" in inference_text:
+        raise RuntimeError("A configuração CPU do GHOST não foi aplicada corretamente.")
     inference_utils.write_text(inference_text, encoding="utf-8")
 
     video_source = PROJECT_DIR / "ghost_video.py"
@@ -74,6 +81,17 @@ def main():
     run([PYTHON, "-m", "pip", "install", "-r", PROJECT_DIR / "requirements-ghost-cpu.txt"])
     print("\nBaixando os pesos e modelos necessários. Isso pode ocupar vários GB e demorar.", flush=True)
     run([PYTHON, GHOST_DIR / "download_weights.py"], cwd=GHOST_DIR)
+    required_weights = [
+        GHOST_DIR / "aligner_checkpoints" / "aligner_1020_gaze_final.ckpt",
+        GHOST_DIR / "blender_checkpoints" / "blender_lama.ckpt",
+        GHOST_DIR / "weights" / "backbone50_1.pth",
+        GHOST_DIR / "weights" / "segformer_B5_ce.onnx",
+        GHOST_DIR / "repos" / "stylematte" / "stylematte" / "checkpoints" / "stylematte_synth.pth",
+    ]
+    missing = [str(p) for p in required_weights if not p.is_file() or p.stat().st_size < 1024]
+    if missing:
+        raise RuntimeError("Pesos ausentes ou incompletos:\\n" + "\\n".join(missing))
+    run([PYTHON, "-c", "import torch; assert not torch.cuda.is_available(); import app; assert hasattr(app, 'GhostPipeline'); print('GHOST CPU import OK')"], cwd=GHOST_DIR)
     print("\nInstalação concluída. Abra o ACE SWAPPING PRO e selecione 'Cabeça + cabelo'.", flush=True)
 
 if __name__ == "__main__":
