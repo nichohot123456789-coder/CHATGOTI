@@ -3,7 +3,8 @@ setlocal EnableExtensions
 cd /d "%~dp0"
 title ACE SWAPPING PRO - Instalador de cabeca e cabelo
 
-set "PY_INSTALLER=%TEMP%\python-3.10.11-amd64.exe"
+set "PY_INSTALLER=%~dp0python-3.10.11-amd64.exe"
+set "PY_LOCAL_INSTALLER=1"
 set "PY_LOG=%TEMP%\ace-python-install.log"
 set "PYTHON_EXE="
 
@@ -27,23 +28,25 @@ if not defined PYTHON_EXE if exist "%LocalAppData%\Programs\Python\Python310\pyt
 if not defined PYTHON_EXE (
   echo.
   echo Python 3.10 x64 nao encontrado.
-  echo Baixando instalador oficial do Python 3.10.11...
-  echo O download mostrara o progresso abaixo.
-  echo.
-  where curl.exe >nul 2>nul
-  if errorlevel 1 (
-    echo ERRO: curl.exe nao foi encontrado no Windows.
-    echo Atualize o Windows ou baixe Python 3.10.11 x64 em python.org.
-    pause
-    exit /b 1
-  )
-  del /q "%PY_INSTALLER%" >nul 2>nul
-  curl.exe --fail --location --retry 3 --retry-delay 2 --connect-timeout 20 --output "%PY_INSTALLER%" "https://www.python.org/ftp/python/3.10.11/python-3.10.11-amd64.exe"
-  if errorlevel 1 (
-    echo.
-    echo ERRO: falha ao baixar o Python. Verifique a internet e tente novamente.
-    pause
-    exit /b 1
+  if not exist "%PY_INSTALLER%" (
+    set "PY_LOCAL_INSTALLER=0"
+    set "PY_INSTALLER=%TEMP%\python-3.10.11-amd64.exe"
+    echo O instalador nao esta na pasta. Tentando baixar como alternativa...
+    where curl.exe >nul 2>nul
+    if errorlevel 1 (
+      echo ERRO: curl.exe nao foi encontrado no Windows.
+      pause
+      exit /b 1
+    )
+    del /q "%PY_INSTALLER%" >nul 2>nul
+    curl.exe --fail --location --retry 3 --retry-delay 2 --connect-timeout 20 --output "%PY_INSTALLER%" "https://www.python.org/ftp/python/3.10.11/python-3.10.11-amd64.exe"
+    if errorlevel 1 (
+      echo ERRO: falha ao baixar o Python. Verifique a internet e tente novamente.
+      pause
+      exit /b 1
+    )
+  ) else (
+    echo Usando instalador do Python incluido nesta pasta.
   )
   if not exist "%PY_INSTALLER%" (
     echo ERRO: o instalador nao foi baixado.
