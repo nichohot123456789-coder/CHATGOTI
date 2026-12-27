@@ -258,8 +258,13 @@ class App:
         if process.returncode != 0:
             details = log_path.read_text(encoding="utf-8", errors="replace")[-3500:]
             raise RuntimeError("Falha na troca de cabeça/cabelo.\n" + details)
-        if not Path(output).is_file():
+        if not Path(output).is_file() or Path(output).stat().st_size == 0:
             raise RuntimeError("O GHOST terminou sem gerar a imagem de saída.")
+        import cv2
+        check_image = cv2.imread(output)
+        if check_image is None:
+            Path(output).unlink(missing_ok=True)
+            raise RuntimeError("O GHOST gerou um arquivo de imagem inválido. Confira o log da instalação.")
         log_path.unlink(missing_ok=True)
 
 
@@ -323,6 +328,14 @@ class App:
             else:
                 temp.unlink(missing_ok=True)
             log_path.unlink(missing_ok=True)
+            if not Path(output).is_file() or Path(output).stat().st_size == 0:
+                raise RuntimeError("O processamento terminou sem gerar um MP4 válido.")
+            import cv2
+            check_video = cv2.VideoCapture(str(output))
+            valid_video = check_video.isOpened() and check_video.read()[0]
+            check_video.release()
+            if not valid_video:
+                raise RuntimeError("O arquivo MP4 gerado não pode ser lido.")
         except Exception:
             temp.unlink(missing_ok=True)
             Path(output).unlink(missing_ok=True)
