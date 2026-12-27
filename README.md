@@ -12,14 +12,14 @@ Aplicativo Windows para troca de rosto em imagens e vídeos, baseado no InsightF
 - Interface gráfica em português.
 
 ## Requisitos de build
-Windows 10/11 x64, Python 3.10 x64 e conexão com a internet na primeira execução.
+Windows 10/11 x64, Python 3.10 x64 para compilar e conexão com a internet na primeira execução.
 
 Execute `build_windows.bat`. O executável será criado em `dist/ACE SWAPPING PRO/ACE SWAPPING PRO.exe`.
 
 Também há um workflow em GitHub Actions que gera o executável e publica o resultado como artefato da execução.
 
 ## GPU
-A configuração inicial usa ONNX Runtime CPU para maior compatibilidade. A GTX 1060 3 GB pode ter limitações de memória/compatibilidade com CUDA; não habilitamos GPU automaticamente para evitar falhas. O processamento em CPU será mais lento.
+A versão atual do pipeline de troca de rosto usa ONNX Runtime CPU e o GHOST 2.0 está configurado em PyTorch CPU. A GTX 1060 3 GB não é ativada automaticamente nesta versão. Isso evita falhas por falta de VRAM ou incompatibilidade de CUDA/cuDNN. Portanto, a inclusão do instalador automático do Python não significa que o processamento GPU já esteja habilitado.
 
 ## Modelos e uso responsável
 O modelo `inswapper_128.onnx` é baixado na primeira execução para `%USERPROFILE%\.ace_swapping_pro\models`. O uso e a redistribuição do modelo devem respeitar os termos/licenças do respectivo fornecedor. Use somente rostos de pessoas que autorizaram o uso e identifique conteúdo sintético quando necessário.
@@ -27,28 +27,25 @@ O modelo `inswapper_128.onnx` é baixado na primeira execução para `%USERPROFI
 ## Referência técnica
 https://github.com/ramim-kobir/Face-swap-from-video/tree/1.0.0
 
-
 ## Troca de cabeça e cabelo (local, CPU)
 
 O modo **Cabeça + cabelo → imagem (CPU, local)** usa o GHOST 2.0 para transferir a cabeça inteira (incluindo cabelo e pescoço) da foto de origem para a imagem de destino.
 
-### Instalação adicional
+### Instalação automática
 
-1. Instale Python 3.10 de 64 bits.
-2. Extraia todos os arquivos do pacote do ACE SWAPPING PRO na mesma pasta.
-3. Execute `INSTALAR_CABECA_CPU.bat` como usuário normal.
-4. Aguarde a criação de um ambiente Python separado, a instalação das dependências e o download dos pesos.
-5. Abra o ACE SWAPPING PRO, selecione **Cabeça + cabelo → imagem (CPU, local)** e escolha as duas imagens.
+1. Extraia todos os arquivos do pacote ACE SWAPPING PRO na mesma pasta.
+2. Execute `INSTALAR_CABECA_CPU.bat`.
+3. Se Python 3.10 de 64 bits não estiver instalado, o instalador baixa o instalador oficial do Python e instala automaticamente para o usuário atual.
+4. O script cria um ambiente Python isolado, instala as dependências e baixa os pesos do GHOST 2.0.
+5. Abra o ACE SWAPPING PRO e selecione **Cabeça + cabelo → imagem (CPU, local)**.
 
-O instalador baixa uma versão fixada do código GHOST 2.0, cria os arquivos e modelos em `%USERPROFILE%\\.ace_swapping_pro\\ghost-2.0`, aplica a configuração CPU e verifica os arquivos de pesos e a importação do pipeline antes de finalizar. Ele exige Python 3.10 de 64 bits. O modo roda com CUDA desativado e PyTorch CPU. O download dos modelos pode ocupar vários GB e levar bastante tempo; é necessário internet apenas para a instalação inicial.
+O instalador verifica a arquitetura e a versão do Python antes de continuar. O ambiente virtual do GHOST fica em `%USERPROFILE%\.ace_swapping_pro\ghost-2.0\.venv`. O download dos modelos pode ocupar vários GB e exige internet na instalação inicial.
 
 ### Limitações importantes
 
-- A GTX 1060 não será usada nesse modo. O processamento é feito pelo i5-12400F e pode demorar vários minutos por imagem.
-- O modo GHOST para vídeo carrega o pipeline uma vez e reutiliza-o nos quadros; por ser uma IA pesada, a execução em CPU pode ser muito lenta e ainda requer validação em vídeos reais.
-- O instalador valida a presença dos arquivos principais e consegue importar o pipeline em CPU, mas isso não substitui um teste de inferência com uma foto real.
-- A primeira instalação pode falhar se uma dependência ou um checkpoint upstream mudar. O projeto ainda precisa de teste completo no Windows antes de considerar o modo validado.
-- O modelo e os pesos de terceiros mantêm suas próprias licenças e condições de uso. Verifique-as antes de qualquer uso comercial ou redistribuição.
+- A GTX 1060 não será usada no modo GHOST desta versão. O processamento é feito pelo i5-12400F e pode demorar vários minutos por imagem.
+- O modo GHOST para vídeo pode ser muito lento em CPU e ainda requer validação em vídeos reais.
+- O instalador valida os arquivos principais e importa o pipeline em CPU, mas isso não substitui um teste de inferência com uma foto real.
+- A instalação pode falhar se uma dependência ou checkpoint upstream mudar. O projeto ainda precisa de teste completo no Windows antes de considerar o modo validado.
+- Modelos e pesos de terceiros mantêm suas próprias licenças e condições de uso. Verifique-as antes de uso comercial ou redistribuição.
 - Use somente imagens de pessoas que autorizaram a edição.
-
-<!-- Rebuild trigger: validate latest ACE SWAPPING PRO improvements. -->
