@@ -18,7 +18,10 @@ def main():
     args = parser.parse_args()
 
     # The GHOST pipeline is initialized once and reused for every frame.
-    from app import GhostPipeline
+    import app as ghost_app
+    _normalize = ghost_app.normalize_and_torch
+    ghost_app.normalize_and_torch = lambda image: _normalize(image, use_cuda=False)
+    GhostPipeline = ghost_app.GhostPipeline
 
     source_bgr = cv2.imread(args.source)
     if source_bgr is None:
