@@ -1,0 +1,33 @@
+# Dependências de inferência GHOST 2.0 em CPU (Windows / Python 3.10)
+# PyTorch CPU é instalado separadamente pelo instalador.
+opencv-python>=4.10.0
+pillow>=10.4.0
+kornia>=0.8.0
+einops>=0.8.0
+yacs>=0.1.8
+fvcore>=0.1.5
+lightning>=2.5.0
+pytorch-lightning>=2.5.0
+torchmetrics>=1.6.0
+lpips>=0.1.4
+adabound>=0.0.5
+pytorch-msssim>=1.0.0
+omegaconf>=2.3.0
+pyyaml>=6.0.2
+insightface>=0.7.3
+onnx>=1.17.0
+onnxruntime>=1.20.0
+transformers>=4.48.0
+diffusers>=0.30.0
+accelerate>=1.2.0
+huggingface-hub>=0.28.0
+numpy>=2.1.0
+scipy>=1.14.0
+matplotlib>=3.9.0
+scikit-image>=0.24.0
+h5py>=3.12.0
+gradio>=5.0.0
+imageio-ffmpeg>=0.5
+tqdm>=4.66.0
+wandb>=0.18.0
+tensorboard>=2.17.0

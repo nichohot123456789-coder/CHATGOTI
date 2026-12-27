@@ -2,6 +2,8 @@ name: Build Windows EXE
 on:
   workflow_dispatch:
   push:
+    branches: [main, 'feature/ghost-head-swap-cpu']
+  pull_request:
     branches: [main]
 permissions:
   contents: read
@@ -14,7 +16,7 @@ jobs:
         run: |
           $archive = Join-Path $env:RUNNER_TEMP "source.zip"
           $extract = Join-Path $env:RUNNER_TEMP "source"
-          Invoke-WebRequest -Uri "https://codeload.github.com/nichohot123456789-coder/CHATGOTI/zip/refs/heads/main" -OutFile $archive
+          Invoke-WebRequest -Uri "https://codeload.github.com/nichohot123456789-coder/CHATGOTI/zip/${{ github.event.pull_request.head.sha || github.sha }}" -OutFile $archive
           Expand-Archive -Path $archive -DestinationPath $extract -Force
           $root = Get-ChildItem $extract -Directory | Select-Object -First 1
           if (-not $root) { throw "O arquivo do código-fonte veio vazio." }
@@ -29,8 +31,17 @@ jobs:
           python -m pip install --upgrade pip setuptools wheel
           pip install -r requirements.txt
           pip install pyinstaller
+      - name: Validate Python sources
+        run: python -m compileall -q app.py ghost_video.py setup_ghost_cpu.py
       - name: Build executable
         run: pyinstaller --noconfirm --clean --windowed --name "ACE SWAPPING PRO" --collect-all insightface --collect-all onnxruntime --collect-all cv2 --collect-all imageio_ffmpeg app.py
+      - name: Include CPU head-swap installer
+        shell: pwsh
+        run: |
+          Copy-Item setup_ghost_cpu.py "dist/ACE SWAPPING PRO/setup_ghost_cpu.py"
+          Copy-Item requirements-ghost-cpu.txt "dist/ACE SWAPPING PRO/requirements-ghost-cpu.txt"
+          Copy-Item INSTALAR_CABECA_CPU.bat "dist/ACE SWAPPING PRO/INSTALAR_CABECA_CPU.bat"
+          Copy-Item ghost_video.py "dist/ACE SWAPPING PRO/ghost_video.py"
       - uses: actions/upload-artifact@v4
         with:
           name: ACE-SWAPPING-PRO-Windows

@@ -7,6 +7,8 @@ Aplicativo Windows para troca de rosto em imagens e vídeos, baseado no InsightF
 - Imagem → vídeo: seleciona foto-fonte e vídeo; salva MP4 e tenta preservar o áudio original.
 - Novo trabalho: limpa os campos sem fechar o aplicativo.
 - Cancelar: solicita interrupção do processamento.
+- Cabeça + cabelo → imagem: GHOST 2.0 em CPU, com pesos instalados localmente.
+- Cabeça + cabelo → vídeo: processa os quadros com o pipeline GHOST e tenta preservar o áudio original.
 - Interface gráfica em português.
 
 ## Requisitos de build
@@ -26,15 +28,27 @@ O modelo `inswapper_128.onnx` é baixado na primeira execução para `%USERPROFI
 https://github.com/ramim-kobir/Face-swap-from-video/tree/1.0.0
 
 
-## Troca de cabeça e cabelo (gratuita, online)
+## Troca de cabeça e cabelo (local, CPU)
 
-O botão Troca de cabeça + cabelo (grátis online) abre uma ferramenta de head swap hospedada no Hugging Face ZeroGPU. Ela foi criada para substituir a cabeça inteira, preservando o cabelo da imagem de referência e adaptando pose, iluminação e enquadramento ao destino.
+O modo **Cabeça + cabelo → imagem (CPU, local)** usa o GHOST 2.0 para transferir a cabeça inteira (incluindo cabelo e pescoço) da foto de origem para a imagem de destino.
 
-- Serviço: https://huggingface.co/spaces/hugging-apps/bfs-best-face-swap
-- Serviço usa GPU compartilhada gratuita, sujeita a fila e cotas diárias do Hugging Face. A cota gratuita documentada é limitada; disponibilidade e tempo de espera podem variar.
-- O envio e processamento acontecem fora do ACE SWAPPING PRO: as duas imagens precisam ser carregadas manualmente no navegador e são enviadas ao serviço externo.
-- O modelo base Qwen-Image-2.1 e o LoRA turbo são licenciados para pesquisa/uso não comercial. Não usar para fins comerciais.
-- O modo local de troca facial e o processamento de vídeo continuam separados; o modo de cabeça/cabelo online é para imagem estática.
-- Não há API paga nem cobrança configurada pelo aplicativo. Se a cota gratuita estiver esgotada, aguarde a renovação em vez de ativar créditos pagos.
+### Instalação adicional
 
-Use somente imagens de pessoas que autorizaram a edição.
+1. Instale Python 3.10 de 64 bits.
+2. Extraia todos os arquivos do pacote do ACE SWAPPING PRO na mesma pasta.
+3. Execute `INSTALAR_CABECA_CPU.bat` como usuário normal.
+4. Aguarde a criação de um ambiente Python separado, a instalação das dependências e o download dos pesos.
+5. Abra o ACE SWAPPING PRO, selecione **Cabeça + cabelo → imagem (CPU, local)** e escolha as duas imagens.
+
+O instalador baixa uma versão fixada do código GHOST 2.0, cria os arquivos e modelos em `%USERPROFILE%\\.ace_swapping_pro\\ghost-2.0`, aplica a configuração CPU e verifica os arquivos de pesos e a importação do pipeline antes de finalizar. Ele exige Python 3.10 de 64 bits. O modo roda com CUDA desativado e PyTorch CPU. O download dos modelos pode ocupar vários GB e levar bastante tempo; é necessário internet apenas para a instalação inicial.
+
+### Limitações importantes
+
+- A GTX 1060 não será usada nesse modo. O processamento é feito pelo i5-12400F e pode demorar vários minutos por imagem.
+- O modo GHOST para vídeo carrega o pipeline uma vez e reutiliza-o nos quadros; por ser uma IA pesada, a execução em CPU pode ser muito lenta e ainda requer validação em vídeos reais.
+- O instalador valida a presença dos arquivos principais e consegue importar o pipeline em CPU, mas isso não substitui um teste de inferência com uma foto real.
+- A primeira instalação pode falhar se uma dependência ou um checkpoint upstream mudar. O projeto ainda precisa de teste completo no Windows antes de considerar o modo validado.
+- O modelo e os pesos de terceiros mantêm suas próprias licenças e condições de uso. Verifique-as antes de qualquer uso comercial ou redistribuição.
+- Use somente imagens de pessoas que autorizaram a edição.
+
+<!-- Rebuild trigger: validate latest ACE SWAPPING PRO improvements. -->

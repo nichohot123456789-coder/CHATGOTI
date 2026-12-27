@@ -1,0 +1,117 @@
+import os
+import shutil
+import subprocess
+import sys
+import urllib.request
+import zipfile
+from pathlib import Path
+
+GHOST_COMMIT = "e3dce3e11585148d06923562a4cc0ad82767355d"
+REPO_ZIP = f"https://codeload.github.com/start-life/ghost-2.0/zip/{GHOST_COMMIT}"
+APP_HOME = Path.home() / ".ace_swapping_pro"
+GHOST_DIR = APP_HOME / "ghost-2.0"
+VENV = GHOST_DIR / ".venv"
+PYTHON = VENV / "Scripts" / "python.exe"
+PROJECT_DIR = Path(__file__).resolve().parent
+
+def run(args, cwd=None):
+    print("\n>", " ".join(map(str, args)), flush=True)
+    subprocess.check_call(list(map(str, args)), cwd=str(cwd) if cwd else None)
+
+def download(url, destination, attempts=3):
+    temporary = destination.with_suffix(destination.suffix + ".part")
+    last_error = None
+    for attempt in range(1, attempts + 1):
+        try:
+            temporary.unlink(missing_ok=True)
+            urllib.request.urlretrieve(url, temporary)
+            temporary.replace(destination)
+            return
+        except Exception as exc:
+            last_error = exc
+            print(f"Falha no download ({attempt}/{attempts}): {exc}", flush=True)
+    raise RuntimeError(f"Não foi possível baixar {url}: {last_error}")
+
+def main():
+    if os.name != "nt":
+        raise SystemExit("Este instalador foi feito para Windows 10/11.")
+    if sys.version_info[:2] != (3, 10) or sys.maxsize <= 2**32:
+        raise SystemExit("Instale Python 3.10 de 64 bits e execute novamente.")
+    APP_HOME.mkdir(parents=True, exist_ok=True)
+    required_repo_files = [GHOST_DIR / "inference.py", GHOST_DIR / "app.py", GHOST_DIR / "download_weights.py"]
+    if not all(p.is_file() for p in required_repo_files):
+        archive = APP_HOME / "ghost-2.0.zip"
+        temp = APP_HOME / "ghost-extract"
+        print("Baixando o código do GHOST 2.0...", flush=True)
+        download(REPO_ZIP, archive)
+        shutil.rmtree(temp, ignore_errors=True)
+        temp.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(archive) as z:
+            bad_member = z.testzip()
+            if bad_member:
+                raise RuntimeError(f"Arquivo GHOST corrompido: {bad_member}")
+            z.extractall(temp)
+        roots = list(temp.glob("ghost-2.0-*"))
+        if not roots:
+            raise RuntimeError("O pacote GHOST baixado está vazio ou em formato inesperado.")
+        shutil.rmtree(GHOST_DIR, ignore_errors=True)
+        shutil.move(str(roots[0]), str(GHOST_DIR))
+        archive.unlink(missing_ok=True)
+        shutil.rmtree(temp, ignore_errors=True)
+
+    # The upstream helper defaults normalize_and_torch(..., use_cuda=True).
+    # This app deliberately runs GHOST on CPU, so patch its two inference calls.
+    inference_utils = GHOST_DIR / "src" / "utils" / "inference.py"
+    if not inference_utils.is_file():
+        raise RuntimeError("Arquivo src/utils/inference.py não encontrado no GHOST baixado.")
+    inference_text = inference_utils.read_text(encoding="utf-8")
+    inference_text = inference_text.replace(
+        "arc = normalize_and_torch(arc)",
+        "arc = normalize_and_torch(arc, use_cuda=False)"
+    )
+    inference_text = inference_text.replace(
+        "wide = normalize_and_torch(wide)",
+        "wide = normalize_and_torch(wide, use_cuda=False)"
+    )
+    if "normalize_and_torch(arc, use_cuda=False)" not in inference_text or "normalize_and_torch(wide, use_cuda=False)" not in inference_text:
+        raise RuntimeError("Não foi possível aplicar a correção de execução CPU no GHOST.")
+    inference_utils.write_text(inference_text, encoding="utf-8")
+    # The reusable Gradio pipeline calls normalize_and_torch without an explicit
+    # device flag. Default it to CPU so image and video inference never call .cuda().
+    inference_text = inference_utils.read_text(encoding="utf-8")
+    inference_text = inference_text.replace("use_cuda = True", "use_cuda = False")
+    if "use_cuda = True" in inference_text:
+        raise RuntimeError("A configuração CPU do GHOST não foi aplicada corretamente.")
+    inference_utils.write_text(inference_text, encoding="utf-8")
+
+    video_source = PROJECT_DIR / "ghost_video.py"
+    if not video_source.is_file():
+        raise RuntimeError("ghost_video.py não foi encontrado no pacote.")
+    shutil.copy2(video_source, GHOST_DIR / "ace_video_inference.py")
+
+    if not PYTHON.is_file():
+        run([sys.executable, "-m", "venv", VENV])
+
+    run([PYTHON, "-m", "pip", "install", "--upgrade", "pip", "setuptools", "wheel"])
+    run([PYTHON, "-m", "pip", "install", "torch==2.6.0", "torchvision==0.21.0", "--index-url", "https://download.pytorch.org/whl/cpu"])
+    # Use a prebuilt Windows/Python 3.10 wheel to avoid compiling InsightFace C++ extensions.
+    insightface_wheel = "https://github.com/Gourieff/Assets/raw/main/Insightface/insightface-0.7.3-cp310-cp310-win_amd64.whl"
+    run([PYTHON, "-m", "pip", "install", insightface_wheel])
+    run([PYTHON, "-m", "pip", "install", "-r", PROJECT_DIR / "requirements-ghost-cpu.txt"])
+    print("\nBaixando os pesos e modelos necessários. Isso pode ocupar vários GB e demorar.", flush=True)
+    run([PYTHON, GHOST_DIR / "download_weights.py"], cwd=GHOST_DIR)
+    required_weights = [
+        GHOST_DIR / "aligner_checkpoints" / "aligner_1020_gaze_final.ckpt",
+        GHOST_DIR / "blender_checkpoints" / "blender_lama.ckpt",
+        GHOST_DIR / "weights" / "backbone50_1.pth",
+        GHOST_DIR / "weights" / "segformer_B5_ce.onnx",
+        GHOST_DIR / "repos" / "stylematte" / "stylematte" / "checkpoints" / "stylematte_synth.pth",
+    ]
+    missing = [str(p) for p in required_weights if not p.is_file() or p.stat().st_size < 1024]
+    if missing:
+        raise RuntimeError("Pesos ausentes ou incompletos:\n" + "\n".join(missing))
+    run([PYTHON, "-c", "import torch; assert not torch.cuda.is_available(); import app; assert hasattr(app, 'GhostPipeline'); print('GHOST CPU import OK')"], cwd=GHOST_DIR)
+    print("\nInstalação concluída. Abra o ACE SWAPPING PRO e selecione 'Cabeça + cabelo'.", flush=True)
+
+if __name__ == "__main__":
+    main()
