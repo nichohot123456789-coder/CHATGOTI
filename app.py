@@ -88,7 +88,13 @@ class FaceEngine:
         img = self.cv2.imread(path)
         if img is None:
             raise RuntimeError("Não foi possível abrir a foto do rosto.")
-        faces = self.app.get(img)
+        try:
+            faces = self.app.get(img)
+        except Exception:
+            if self.device != "GPU (DirectML)":
+                raise
+            self._activate_cpu()
+            faces = self.app.get(img)
         if not faces:
             raise RuntimeError("Nenhum rosto foi encontrado na foto escolhida.")
         return faces[0]
