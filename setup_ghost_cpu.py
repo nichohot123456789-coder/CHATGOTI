@@ -38,6 +38,24 @@ def main():
         archive.unlink(missing_ok=True)
         shutil.rmtree(temp, ignore_errors=True)
 
+    # The upstream helper defaults normalize_and_torch(..., use_cuda=True).
+    # This app deliberately runs GHOST on CPU, so patch its two inference calls.
+    inference_utils = GHOST_DIR / "src" / "utils" / "inference.py"
+    if not inference_utils.is_file():
+        raise RuntimeError("Arquivo src/utils/inference.py não encontrado no GHOST baixado.")
+    inference_text = inference_utils.read_text(encoding="utf-8")
+    inference_text = inference_text.replace(
+        "arc = normalize_and_torch(arc)",
+        "arc = normalize_and_torch(arc, use_cuda=False)"
+    )
+    inference_text = inference_text.replace(
+        "wide = normalize_and_torch(wide)",
+        "wide = normalize_and_torch(wide, use_cuda=False)"
+    )
+    if "normalize_and_torch(arc, use_cuda=False)" not in inference_text or "normalize_and_torch(wide, use_cuda=False)" not in inference_text:
+        raise RuntimeError("Não foi possível aplicar a correção de execução CPU no GHOST.")
+    inference_utils.write_text(inference_text, encoding="utf-8")
+
     if not PYTHON.is_file():
         run([sys.executable, "-m", "venv", VENV])
 
