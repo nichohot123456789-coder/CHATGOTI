@@ -89,29 +89,33 @@ def main():
         archive.unlink(missing_ok=True)
         shutil.rmtree(temp, ignore_errors=True)
 
-    # The upstream helper defaults normalize_and_torch(..., use_cuda=True).
-    # This app deliberately runs GHOST on CPU, so patch its two inference calls.
+    # The pinned GHOST revision defines normalize_and_torch in preblending.py,
+    # while the packaged app imports it from inference.py. Patch the real helper
+    # to CPU and provide a compatibility re-export for the app.
+    import re
+    preblending = GHOST_DIR / "src" / "utils" / "preblending.py"
+    if not preblending.is_file():
+        raise RuntimeError("Arquivo src/utils/preblending.py não encontrado no GHOST baixado.")
+    preblend_text = preblending.read_text(encoding="utf-8")
+    preblend_text = preblend_text.replace("use_cuda = True", "use_cuda = False")
+    preblend_text = preblend_text.replace("use_cuda=True", "use_cuda=False")
+    if "def normalize_and_torch" not in preblend_text or not re.search(
+        r"def normalize_and_torch\\([\\s\\S]*?use_cuda\\s*=\\s*False", preblend_text
+    ):
+        raise RuntimeError("Não foi possível configurar normalize_and_torch para CPU em preblending.py.")
+    preblending.write_text(preblend_text, encoding="utf-8")
+
     inference_utils = GHOST_DIR / "src" / "utils" / "inference.py"
     if not inference_utils.is_file():
         raise RuntimeError("Arquivo src/utils/inference.py não encontrado no GHOST baixado.")
     inference_text = inference_utils.read_text(encoding="utf-8")
-    inference_text = inference_text.replace(
-        "arc = normalize_and_torch(arc)",
-        "arc = normalize_and_torch(arc, use_cuda=False)"
-    )
-    inference_text = inference_text.replace(
-        "wide = normalize_and_torch(wide)",
-        "wide = normalize_and_torch(wide, use_cuda=False)"
-    )
-    if "normalize_and_torch(arc, use_cuda=False)" not in inference_text or "normalize_and_torch(wide, use_cuda=False)" not in inference_text:
-        raise RuntimeError("Não foi possível aplicar a correção de execução CPU no GHOST.")
-    inference_utils.write_text(inference_text, encoding="utf-8")
-    # The reusable Gradio pipeline calls normalize_and_torch without an explicit
-    # device flag. Default it to CPU so image and video inference never call .cuda().
-    inference_text = inference_utils.read_text(encoding="utf-8")
-    inference_text = inference_text.replace("use_cuda = True", "use_cuda = False")
-    if "use_cuda = True" in inference_text:
-        raise RuntimeError("A configuração CPU do GHOST não foi aplicada corretamente.")
+    if "def normalize_and_torch" in inference_text:
+        inference_text = inference_text.replace("use_cuda = True", "use_cuda = False")
+        inference_text = inference_text.replace("use_cuda=True", "use_cuda=False")
+        if not re.search(r"def normalize_and_torch\\([\\s\\S]*?use_cuda\\s*=\\s*False", inference_text):
+            raise RuntimeError("Não foi possível configurar normalize_and_torch para CPU em inference.py.")
+    elif "from src.utils.preblending import normalize_and_torch" not in inference_text:
+        inference_text += "\\n\\n# Compatibility export used by ACE SWAPPING PRO.\\nfrom src.utils.preblending import normalize_and_torch\\n"
     inference_utils.write_text(inference_text, encoding="utf-8")
 
     video_source = PROJECT_DIR / "ghost_video.py"
