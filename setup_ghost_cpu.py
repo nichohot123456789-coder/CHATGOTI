@@ -118,6 +118,23 @@ def main():
         inference_text += "\n\n# Compatibility export used by ACE SWAPPING PRO.\nfrom src.utils.preblending import normalize_and_torch\n"
     inference_utils.write_text(inference_text, encoding="utf-8")
 
+    # The upstream downloader skips any non-empty companion-repository folder.
+    # A previous interrupted install can therefore leave a partial EMOCA clone
+    # that is never repaired on retry. Remove only incomplete companion folders
+    # before invoking the upstream downloader again.
+    repos_dir = GHOST_DIR / "repos"
+    emoca_dir = repos_dir / "EMOCA"
+    emoca_entry = emoca_dir / "gdl" / "datasets" / "ImageDatasetHelpers.py"
+    if emoca_dir.exists() and not emoca_entry.is_file():
+        print("EMOCA incompleto detectado; removendo para baixar novamente...", flush=True)
+        shutil.rmtree(emoca_dir, ignore_errors=True)
+
+    stylematte_dir = repos_dir / "stylematte"
+    stylematte_entry = stylematte_dir / "stylematte" / "models.py"
+    if stylematte_dir.exists() and not stylematte_entry.is_file():
+        print("StyleMatte incompleto detectado; removendo para baixar novamente...", flush=True)
+        shutil.rmtree(stylematte_dir, ignore_errors=True)
+
     video_source = PROJECT_DIR / "ghost_video.py"
     if not video_source.is_file():
         raise RuntimeError("ghost_video.py não foi encontrado no pacote.")
@@ -153,8 +170,23 @@ def main():
         raise RuntimeError("EMOCA foi baixado, mas o pacote gdl/datasets/ImageDatasetHelpers.py não foi encontrado.")
     (repos_dir / "__init__.py").write_text("# Companion repositories for GHOST.\\n", encoding="utf-8")
     (emoca_dir / "__init__.py").write_text("# EMOCA package compatibility for GHOST.\\n", encoding="utf-8")
+    (emoca_dir / "gdl" / "__init__.py").touch()
+    (emoca_dir / "gdl" / "datasets" / "__init__.py").touch()
 
-    run([PYTHON, "-c", "import torch; assert not torch.cuda.is_available(); import app; assert hasattr(app, 'GhostPipeline'); print('GHOST CPU import OK')"], cwd=GHOST_DIR)
+    # Import the exact module that previously failed, not only the GUI app.
+    smoke_test = (
+        "import torch; "
+        "assert not torch.cuda.is_available(); "
+        "from repos.emoca.gdl.datasets.ImageDatasetHelpers import bbox2point; "
+        "import app; "
+        "assert hasattr(app, 'GhostPipeline'); "
+        "from src.utils.inference import normalize_and_torch; "
+        "import inspect; "
+        "assert inspect.signature(normalize_and_torch).parameters['use_cuda'].default is False; "
+        "print('GHOST CPU + EMOCA import OK')"
+    )
+    run([PYTHON, "-c", smoke_test], cwd=GHOST_DIR)
+    run([PYTHON, "-m", "pip", "check"], cwd=GHOST_DIR)
     print("\nInstalação concluída. Abra o ACE SWAPPING PRO e selecione 'Cabeça + cabelo'.", flush=True)
 
 if __name__ == "__main__":
