@@ -168,8 +168,8 @@ def main():
     emoca_dir = repos_dir / "EMOCA"
     if not (emoca_dir / "gdl" / "datasets" / "ImageDatasetHelpers.py").is_file():
         raise RuntimeError("EMOCA foi baixado, mas o pacote gdl/datasets/ImageDatasetHelpers.py não foi encontrado.")
-    (repos_dir / "__init__.py").write_text("# Companion repositories for GHOST.\\n", encoding="utf-8")
-    (emoca_dir / "__init__.py").write_text("# EMOCA package compatibility for GHOST.\\n", encoding="utf-8")
+    (repos_dir / "__init__.py").write_text("# Companion repositories for GHOST.\n", encoding="utf-8")
+    (emoca_dir / "__init__.py").write_text("# EMOCA package compatibility for GHOST.\n", encoding="utf-8")
     (emoca_dir / "gdl" / "__init__.py").touch()
     (emoca_dir / "gdl" / "datasets" / "__init__.py").touch()
 
