@@ -4,6 +4,8 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
 APP = "ACE SWAPPING PRO"
+# Impede que subprocessos auxiliares abram janelas de terminal no Windows.
+NO_CONSOLE_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 MODEL_URL = "https://huggingface.co/CountFloyd/deepfake/resolve/main/inswapper_128.onnx"
 
 def resource_dir():
@@ -203,7 +205,7 @@ class FaceEngine:
         self.status("Restaurando áudio original...")
         cmd = [get_ffmpeg(), "-y", "-i", temp, "-i", video_path, "-map", "0:v:0", "-map", "1:a?", "-c:v", "copy", "-c:a", "aac", "-shortest", output_path]
         try:
-            subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NO_CONSOLE_WINDOW)
         except Exception:
             # Alguns vídeos não têm áudio ou o FFmpeg pode falhar: preserva o vídeo processado.
             Path(temp).replace(output_path)
@@ -352,7 +354,7 @@ class App:
         env["MKL_NUM_THREADS"] = env["OMP_NUM_THREADS"]
         command = [str(ghost_python), str(inference), "--source", source, "--target", target, "--save_path", output, "--no_enhancer"]
         with open(log_path, "w", encoding="utf-8", errors="replace") as log:
-            process = subprocess.Popen(command, cwd=str(ghost_dir), env=env, stdout=log, stderr=subprocess.STDOUT)
+            process = subprocess.Popen(command, cwd=str(ghost_dir), env=env, stdout=log, stderr=subprocess.STDOUT, creationflags=NO_CONSOLE_WINDOW)
             while process.poll() is None:
                 if self.cancel_event.wait(1):
                     process.terminate()
@@ -392,7 +394,7 @@ class App:
         command = [str(ghost_python), str(processor), "--source", source, "--target", target, "--save_path", str(temp)]
         try:
             with open(log_path, "w", encoding="utf-8", errors="replace") as log:
-                process = subprocess.Popen(command, cwd=str(ghost_dir), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", bufsize=1)
+                process = subprocess.Popen(command, cwd=str(ghost_dir), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", bufsize=1, creationflags=NO_CONSOLE_WINDOW)
                 lines = queue.Queue()
                 def read_output():
                     try:
