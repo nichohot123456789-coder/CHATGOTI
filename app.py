@@ -27,11 +27,42 @@ class FaceEngine:
         model_dir.mkdir(parents=True, exist_ok=True)
         model_path = model_dir / "inswapper_128.onnx"
         self.model_path = model_path
+        # inswapper_128.onnx is a 554 MB file. Never trust a partial download
+        # as an installed model; interrupted downloads are retried on next launch.
+        minimum_model_size = 500 * 1024 * 1024
+        if model_path.exists() and model_path.stat().st_size < minimum_model_size:
+            model_path.unlink()
         if not model_path.exists():
-            self.status("Baixando modelo de troca de rosto (primeira execução)...")
             temporary = model_path.with_suffix(".onnx.part")
-            urllib.request.urlretrieve(MODEL_URL, temporary)
-            temporary.replace(model_path)
+            last_error = None
+            for attempt in range(1, 4):
+                try:
+                    self.status(f"Baixando modelo de troca de rosto (tentativa {attempt}/3)...")
+                    temporary.unlink(missing_ok=True)
+                    downloaded = 0
+                    with urllib.request.urlopen(MODEL_URL, timeout=60) as response:
+                        expected = int(response.headers.get("Content-Length") or 0)
+                        if expected and expected < minimum_model_size:
+                            raise RuntimeError("O servidor retornou um arquivo menor que o modelo esperado.")
+                        with temporary.open("wb") as output:
+                            while True:
+                                chunk = response.read(1024 * 1024)
+                                if not chunk:
+                                    break
+                                output.write(chunk)
+                                downloaded += len(chunk)
+                                if expected:
+                                    percent = min(100, downloaded * 100 // expected)
+                                    self.status(f"Baixando modelo de troca de rosto: {percent}%")
+                    if downloaded < minimum_model_size or (expected and downloaded != expected):
+                        raise RuntimeError(f"Download incompleto: {downloaded} bytes recebidos.")
+                    temporary.replace(model_path)
+                    break
+                except Exception as exc:
+                    last_error = exc
+                    temporary.unlink(missing_ok=True)
+                    if attempt == 3:
+                        raise RuntimeError(f"Não foi possível baixar o modelo inswapper_128.onnx: {last_error}")
 
         available = ort.get_available_providers()
         # DirectML usa a API DirectX 12 e nao exige instalar CUDA/cuDNN.
