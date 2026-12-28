@@ -189,18 +189,23 @@ def main():
     (emoca_dir / "gdl" / "__init__.py").touch()
     (emoca_dir / "gdl" / "datasets" / "__init__.py").touch()
 
-    # The upstream checkout is named EMOCA (uppercase), but one GHOST module
-    # imports repos.emoca (lowercase). Use the exact on-disk package spelling
-    # so imports also work on case-sensitive Windows directories.
-    voxceleb_file = GHOST_DIR / "src" / "data" / "voxceleb.py"
-    if not voxceleb_file.is_file():
-        raise RuntimeError("Arquivo src/data/voxceleb.py não encontrado no GHOST.")
-    voxceleb_text = voxceleb_file.read_text(encoding="utf-8")
-    voxceleb_text = voxceleb_text.replace(
-        "from repos.emoca.gdl.datasets.ImageDatasetHelpers",
-        "from repos.EMOCA.gdl.datasets.ImageDatasetHelpers",
-    )
-    voxceleb_file.write_text(voxceleb_text, encoding="utf-8")
+    # The upstream checkout is named EMOCA (uppercase), while multiple
+    # GHOST modules import repos.emoca (lowercase). Patch every GHOST source
+    # file under src so no secondary import (for example src/utils/crops.py)
+    # can fail after the first import has been fixed.
+    src_dir = GHOST_DIR / "src"
+    if not src_dir.is_dir():
+        raise RuntimeError("Pasta src não encontrada no GHOST.")
+    patched_imports = []
+    for source_file in src_dir.rglob("*.py"):
+        source_text = source_file.read_text(encoding="utf-8")
+        fixed_text = source_text.replace("repos.emoca", "repos.EMOCA")
+        if fixed_text != source_text:
+            source_file.write_text(fixed_text, encoding="utf-8")
+            patched_imports.append(str(source_file.relative_to(GHOST_DIR)))
+    if not patched_imports:
+        raise RuntimeError("Nenhuma referência repos.emoca foi encontrada para corrigir no código GHOST.")
+    print("Imports EMOCA corrigidos em: " + ", ".join(patched_imports), flush=True)
 
     # Import the exact module that previously failed, not only the GUI app.
     smoke_test = (
