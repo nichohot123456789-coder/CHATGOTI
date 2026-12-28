@@ -144,6 +144,16 @@ def main():
     missing = [str(p) for p in required_weights if not p.is_file() or p.stat().st_size < 1024]
     if missing:
         raise RuntimeError("Pesos ausentes ou incompletos:\n" + "\n".join(missing))
+    # EMOCA is downloaded into repos/EMOCA, while this pinned GHOST
+    # revision imports it as repos.emoca. Ensure both directories are real
+    # Python packages; Windows resolves the case-only package name.
+    repos_dir = GHOST_DIR / "repos"
+    emoca_dir = repos_dir / "EMOCA"
+    if not (emoca_dir / "gdl" / "datasets" / "ImageDatasetHelpers.py").is_file():
+        raise RuntimeError("EMOCA foi baixado, mas o pacote gdl/datasets/ImageDatasetHelpers.py não foi encontrado.")
+    (repos_dir / "__init__.py").write_text("# Companion repositories for GHOST.\\n", encoding="utf-8")
+    (emoca_dir / "__init__.py").write_text("# EMOCA package compatibility for GHOST.\\n", encoding="utf-8")
+
     run([PYTHON, "-c", "import torch; assert not torch.cuda.is_available(); import app; assert hasattr(app, 'GhostPipeline'); print('GHOST CPU import OK')"], cwd=GHOST_DIR)
     print("\nInstalação concluída. Abra o ACE SWAPPING PRO e selecione 'Cabeça + cabelo'.", flush=True)
 
