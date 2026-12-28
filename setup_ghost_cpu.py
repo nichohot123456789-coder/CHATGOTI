@@ -191,6 +191,7 @@ def main():
 
     # The upstream checkout is named EMOCA (uppercase), while multiple
     # GHOST modules import repos.emoca (lowercase). Patch every GHOST source
+    # ACE installer fix revision: EMOCA_IMPORTS_2026_12_28_2
     # file under src so no secondary import (for example src/utils/crops.py)
     # can fail after the first import has been fixed.
     src_dir = GHOST_DIR / "src"
