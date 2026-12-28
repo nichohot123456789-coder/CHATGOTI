@@ -149,6 +149,11 @@ def main():
     insightface_wheel = "https://github.com/Gourieff/Assets/raw/main/Insightface/insightface-0.7.3-cp310-cp310-win_amd64.whl"
     run([PYTHON, "-m", "pip", "install", insightface_wheel])
     run([PYTHON, "-m", "pip", "install", "-r", PROJECT_DIR / "requirements-ghost-cpu.txt"])
+    lama_cache = Path.home() / ".cache" / "torch" / "hub" / "checkpoints" / "big-lama.pt"
+    if lama_cache.exists() and lama_cache.stat().st_size < 10 * 1024 * 1024:
+        print("Checkpoint LaMa incompleto detectado; removendo para baixar novamente...", flush=True)
+        lama_cache.unlink()
+
     print("\nBaixando os pesos e modelos necessários. Isso pode ocupar vários GB e demorar.", flush=True)
     run([PYTHON, GHOST_DIR / "download_weights.py"], cwd=GHOST_DIR)
     required_weights = [
@@ -157,6 +162,7 @@ def main():
         GHOST_DIR / "weights" / "backbone50_1.pth",
         GHOST_DIR / "weights" / "segformer_B5_ce.onnx",
         GHOST_DIR / "repos" / "stylematte" / "stylematte" / "checkpoints" / "stylematte_synth.pth",
+        lama_cache,
     ]
     missing = [str(p) for p in required_weights if not p.is_file() or p.stat().st_size < 1024]
     if missing:
