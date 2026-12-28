@@ -204,9 +204,19 @@ def main():
         if fixed_text != source_text:
             source_file.write_text(fixed_text, encoding="utf-8")
             patched_imports.append(str(source_file.relative_to(GHOST_DIR)))
-    if not patched_imports:
-        raise RuntimeError("Nenhuma referência repos.emoca foi encontrada para corrigir no código GHOST.")
-    print("Imports EMOCA corrigidos em: " + ", ".join(patched_imports), flush=True)
+    if patched_imports:
+        print("Imports EMOCA corrigidos em: " + ", ".join(patched_imports), flush=True)
+    else:
+        # Idempotent retry: the source may already have been patched by an
+        # earlier installation attempt. Verify there are no lowercase imports
+        # left instead of treating an already-correct tree as a failure.
+        remaining = []
+        for source_file in src_dir.rglob("*.py"):
+            if "repos.emoca" in source_file.read_text(encoding="utf-8"):
+                remaining.append(str(source_file.relative_to(GHOST_DIR)))
+        if remaining:
+            raise RuntimeError("Não foi possível corrigir imports EMOCA em: " + ", ".join(remaining))
+        print("Imports EMOCA já estavam corrigidos; continuando a instalação.", flush=True)
 
     # Import the exact module that previously failed, not only the GUI app.
     smoke_test = (
