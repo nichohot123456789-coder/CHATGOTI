@@ -189,11 +189,24 @@ def main():
     (emoca_dir / "gdl" / "__init__.py").touch()
     (emoca_dir / "gdl" / "datasets" / "__init__.py").touch()
 
+    # The upstream checkout is named EMOCA (uppercase), but one GHOST module
+    # imports repos.emoca (lowercase). Use the exact on-disk package spelling
+    # so imports also work on case-sensitive Windows directories.
+    voxceleb_file = GHOST_DIR / "src" / "data" / "voxceleb.py"
+    if not voxceleb_file.is_file():
+        raise RuntimeError("Arquivo src/data/voxceleb.py não encontrado no GHOST.")
+    voxceleb_text = voxceleb_file.read_text(encoding="utf-8")
+    voxceleb_text = voxceleb_text.replace(
+        "from repos.emoca.gdl.datasets.ImageDatasetHelpers",
+        "from repos.EMOCA.gdl.datasets.ImageDatasetHelpers",
+    )
+    voxceleb_file.write_text(voxceleb_text, encoding="utf-8")
+
     # Import the exact module that previously failed, not only the GUI app.
     smoke_test = (
         "import torch; "
         "assert not torch.cuda.is_available(); "
-        "from repos.emoca.gdl.datasets.ImageDatasetHelpers import bbox2point; "
+        "from repos.EMOCA.gdl.datasets.ImageDatasetHelpers import bbox2point; "
         "import app; "
         "assert hasattr(app, 'GhostPipeline'); "
         "from src.utils.inference import normalize_and_torch; "
