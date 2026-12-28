@@ -43,9 +43,24 @@ def stabilize_swapped_frame(previous_target_gray, current_target_gray, previous_
     mask = cv2.GaussianBlur(mask, (21, 21), 0).astype(np.float32) / 255.0
     mask = mask[..., None]
 
-    # A conservative blend reduces flicker without allowing the previous frame
-    # to dominate fast movement or large changes in pose.
-    weight = 0.22 * mask
+    # Estimate whether the warped previous frame still corresponds to the
+    # current target frame. This avoids carrying stale pixels across occlusions,
+    # cuts, or abrupt lighting/pose changes.
+    warped_previous_gray = cv2.remap(
+        previous_target_gray, map_x, map_y,
+        interpolation=cv2.INTER_LINEAR,
+        borderMode=cv2.BORDER_REPLICATE
+    )
+    photometric_error = cv2.absdiff(current_target_gray, warped_previous_gray).astype(np.float32)
+    confidence = np.exp(-photometric_error / 32.0)
+    flow_magnitude = np.linalg.norm(flow, axis=2)
+    motion_confidence = np.exp(-flow_magnitude / 28.0)
+    confidence = cv2.GaussianBlur(confidence * motion_confidence, (9, 9), 0)
+    confidence = confidence[..., None]
+
+    # Stronger temporal consistency inside the edited area, but only where
+    # optical flow says the previous pixels remain valid.
+    weight = 0.52 * mask * confidence
     stabilized = (
         current_result.astype(np.float32) * (1.0 - weight)
         + warped_previous.astype(np.float32) * weight
