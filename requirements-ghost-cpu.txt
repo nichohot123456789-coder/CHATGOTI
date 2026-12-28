@@ -17,10 +17,10 @@ pyyaml>=6.0.2
 insightface>=0.7.3
 onnx>=1.17.0
 onnxruntime==1.20.1
-transformers>=4.48.0
+transformers>=4.48.0,<5.0
 diffusers>=0.30.0
 accelerate>=1.2.0
-huggingface-hub>=0.28.0
+huggingface-hub>=0.28.0,<1.0
 numpy==1.26.4
 scipy>=1.14.0
 matplotlib>=3.9.0
