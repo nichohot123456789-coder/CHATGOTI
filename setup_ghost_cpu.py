@@ -100,7 +100,7 @@ def main():
     preblend_text = preblend_text.replace("use_cuda = True", "use_cuda = False")
     preblend_text = preblend_text.replace("use_cuda=True", "use_cuda=False")
     if "def normalize_and_torch" not in preblend_text or not re.search(
-        r"def normalize_and_torch\\([\\s\\S]*?use_cuda\\s*=\\s*False", preblend_text
+        r"def normalize_and_torch\([\s\S]*?use_cuda\s*=\s*False", preblend_text
     ):
         raise RuntimeError("Não foi possível configurar normalize_and_torch para CPU em preblending.py.")
     preblending.write_text(preblend_text, encoding="utf-8")
@@ -112,10 +112,10 @@ def main():
     if "def normalize_and_torch" in inference_text:
         inference_text = inference_text.replace("use_cuda = True", "use_cuda = False")
         inference_text = inference_text.replace("use_cuda=True", "use_cuda=False")
-        if not re.search(r"def normalize_and_torch\\([\\s\\S]*?use_cuda\\s*=\\s*False", inference_text):
+        if not re.search(r"def normalize_and_torch\([\s\S]*?use_cuda\s*=\s*False", inference_text):
             raise RuntimeError("Não foi possível configurar normalize_and_torch para CPU em inference.py.")
     elif "from src.utils.preblending import normalize_and_torch" not in inference_text:
-        inference_text += "\\n\\n# Compatibility export used by ACE SWAPPING PRO.\\nfrom src.utils.preblending import normalize_and_torch\\n"
+        inference_text += "\n\n# Compatibility export used by ACE SWAPPING PRO.\nfrom src.utils.preblending import normalize_and_torch\n"
     inference_utils.write_text(inference_text, encoding="utf-8")
 
     video_source = PROJECT_DIR / "ghost_video.py"
