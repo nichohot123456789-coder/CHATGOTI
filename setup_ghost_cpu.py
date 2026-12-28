@@ -135,6 +135,16 @@ def main():
         print("StyleMatte incompleto detectado; removendo para baixar novamente...", flush=True)
         shutil.rmtree(stylematte_dir, ignore_errors=True)
 
+    # The pinned GHOST downloader still points its EMOCA ZIP fallback at
+    # the removed "master" branch. The repository now serves release/EMOCA_v2.
+    weights_script = GHOST_DIR / "download_weights.py"
+    weights_text = weights_script.read_text(encoding="utf-8")
+    old_emoca_zip = "https://github.com/anastasia-yaschenko/EMOCA/archive/refs/heads/master.zip"
+    new_emoca_zip = "https://github.com/anastasia-yaschenko/EMOCA/archive/refs/heads/release/EMOCA_v2.zip"
+    if old_emoca_zip in weights_text:
+        weights_text = weights_text.replace(old_emoca_zip, new_emoca_zip)
+        weights_script.write_text(weights_text, encoding="utf-8")
+
     video_source = PROJECT_DIR / "ghost_video.py"
     if not video_source.is_file():
         raise RuntimeError("ghost_video.py não foi encontrado no pacote.")
