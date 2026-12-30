@@ -54,7 +54,7 @@ def detect_hand_occlusion_mask(frame_bgr, hands, width, height):
 def preserve_foreground_hands(swapped_rgb, original_rgb, hand_mask):
     if hand_mask is None or not np.any(hand_mask):
         return swapped_rgb
-    alpha = cv2.GaussianBlur(hand_mask, ( nine := 9, nine), 0).astype(np.float32) / 255.0
+    alpha = cv2.GaussianBlur(hand_mask, (9, 9), 0).astype(np.float32) / 255.0
     alpha = alpha[..., None]
     restored = original_rgb.astype(np.float32) * alpha + swapped_rgb.astype(np.float32) * (1.0 - alpha)
     return np.clip(restored, 0, 255).astype(np.uint8)
