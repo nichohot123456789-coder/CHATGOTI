@@ -6,65 +6,89 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+try:
+    import mediapipe as mp
+except ImportError:
+    mp = None
+
 
 class SilentProgress:
     def __call__(self, *args, **kwargs):
         return None
 
 
+def detect_hand_occlusion_mask(frame_bgr, hands, width, height):
+    """Build a conservative foreground mask from visible hand landmarks."""
+    if hands is None:
+        return np.zeros((height, width), dtype=np.uint8)
+    rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
+    result = hands.process(rgb)
+    mask = np.zeros((height, width), dtype=np.uint8)
+    if not result.multi_hand_landmarks:
+        return mask
+
+    connections = mp.solutions.hands.HAND_CONNECTIONS
+    for hand in result.multi_hand_landmarks:
+        points = []
+        for landmark in hand.landmark:
+            x = int(np.clip(landmark.x * width, 0, width - 1))
+            y = int(np.clip(landmark.y * height, 0, height - 1))
+            points.append((x, y))
+        points_np = np.asarray(points, dtype=np.int32)
+        hull = cv2.convexHull(points_np)
+        palm_width = max(1, int(np.linalg.norm(points_np[5] - points_np[17])))
+        thickness = max(9, int(palm_width * 0.20))
+        cv2.fillConvexPoly(mask, hull, 255)
+        for a, b in connections:
+            cv2.line(mask, points[a], points[b], 255, thickness, cv2.LINE_AA)
+        radius = max(5, thickness // 2)
+        for point in points:
+            cv2.circle(mask, point, radius, 255, -1, cv2.LINE_AA)
+
+    # Expand slightly to retain the real hand contour, then soften only the edge.
+    kernel_size = max(9, (min(width, height) // 90) | 1)
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kernel_size, kernel_size))
+    return cv2.dilate(mask, kernel, iterations=1)
+
+
+def preserve_foreground_hands(swapped_rgb, original_rgb, hand_mask):
+    if hand_mask is None or not np.any(hand_mask):
+        return swapped_rgb
+    alpha = cv2.GaussianBlur(hand_mask, ( nine := 9, nine), 0).astype(np.float32) / 255.0
+    alpha = alpha[..., None]
+    restored = original_rgb.astype(np.float32) * alpha + swapped_rgb.astype(np.float32) * (1.0 - alpha)
+    return np.clip(restored, 0, 255).astype(np.uint8)
+
+
 def stabilize_swapped_frame(previous_target_gray, current_target_gray, previous_result, current_result, original_frame):
-    """Use target-video optical flow to reduce frame-to-frame swap flicker."""
-    if previous_result is None:
+    """Stabilize only valid swapped pixels; never blend across cuts or occlusions."""
+    if previous_result is None or previous_target_gray is None:
         return current_result
 
     h, w = current_target_gray.shape
-    # Backward flow maps each current-frame pixel to its previous-frame location.
     flow = cv2.calcOpticalFlowFarneback(
         current_target_gray, previous_target_gray, None,
         0.5, 3, 17, 3, 5, 1.1, 0
     )
-    grid_x, grid_y = np.meshgrid(
-        np.arange(w, dtype=np.float32),
-        np.arange(h, dtype=np.float32)
-    )
-    map_x = grid_x + flow[..., 0]
-    map_y = grid_y + flow[..., 1]
-    warped_previous = cv2.remap(
-        previous_result, map_x, map_y,
-        interpolation=cv2.INTER_LINEAR,
-        borderMode=cv2.BORDER_REPLICATE
-    )
+    grid_x, grid_y = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
+    map_x, map_y = grid_x + flow[..., 0], grid_y + flow[..., 1]
+    warped_previous = cv2.remap(previous_result, map_x, map_y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    warped_gray = cv2.remap(previous_target_gray, map_x, map_y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    error = cv2.absdiff(current_target_gray, warped_gray).astype(np.float32)
 
-    # Restrict temporal blending to the region actually changed by the swap.
-    difference = cv2.absdiff(current_result, original_frame)
-    changed = cv2.cvtColor(difference, cv2.COLOR_RGB2GRAY)
-    mask = np.where(changed > 18, 255, 0).astype(np.uint8)
-    mask = cv2.dilate(mask, np.ones((7, 7), np.uint8), iterations=1)
+    # A cut or major pose/lighting discontinuity invalidates temporal reuse.
+    if float(np.median(error)) > 38.0:
+        return current_result
+
+    changed = cv2.cvtColor(cv2.absdiff(current_result, original_frame), cv2.COLOR_RGB2GRAY)
+    mask = cv2.dilate(np.where(changed > 18, 255, 0).astype(np.uint8), np.ones((7, 7), np.uint8), 1)
     mask = cv2.GaussianBlur(mask, (21, 21), 0).astype(np.float32) / 255.0
-    mask = mask[..., None]
-
-    # Estimate whether the warped previous frame still corresponds to the
-    # current target frame. This avoids carrying stale pixels across occlusions,
-    # cuts, or abrupt lighting/pose changes.
-    warped_previous_gray = cv2.remap(
-        previous_target_gray, map_x, map_y,
-        interpolation=cv2.INTER_LINEAR,
-        borderMode=cv2.BORDER_REPLICATE
-    )
-    photometric_error = cv2.absdiff(current_target_gray, warped_previous_gray).astype(np.float32)
-    confidence = np.exp(-photometric_error / 32.0)
+    photometric_confidence = np.exp(-error / 38.0)
     flow_magnitude = np.linalg.norm(flow, axis=2)
-    motion_confidence = np.exp(-flow_magnitude / 28.0)
-    confidence = cv2.GaussianBlur(confidence * motion_confidence, (9, 9), 0)
-    confidence = confidence[..., None]
-
-    # Stronger temporal consistency inside the edited area, but only where
-    # optical flow says the previous pixels remain valid.
-    weight = 0.52 * mask * confidence
-    stabilized = (
-        current_result.astype(np.float32) * (1.0 - weight)
-        + warped_previous.astype(np.float32) * weight
-    )
+    motion_confidence = np.exp(-flow_magnitude / 65.0)
+    confidence = cv2.GaussianBlur(photometric_confidence * motion_confidence, (9, 9), 0)
+    weight = (0.34 * mask * confidence)[..., None]
+    stabilized = current_result.astype(np.float32) * (1.0 - weight) + warped_previous.astype(np.float32) * weight
     return np.clip(stabilized, 0, 255).astype(np.uint8)
 
 
@@ -115,6 +139,12 @@ def main():
             if not refiner_model.is_file() or refiner_model.stat().st_size < 100 * 1024 * 1024:
                 shutil.copy2(app_model, refiner_model)
         progress = SilentProgress()
+        if mp is None:
+            raise RuntimeError("MediaPipe não foi instalado. Execute INSTALAR_CABECA_CPU.bat novamente.")
+        hands = mp.solutions.hands.Hands(
+            static_image_mode=False, max_num_hands=2, model_complexity=1,
+            min_detection_confidence=0.45, min_tracking_confidence=0.45
+        )
         count = 0
         previous_target_gray = None
         previous_result = None
@@ -141,6 +171,8 @@ def main():
                 previous_target_gray, current_gray,
                 previous_result, result_rgb, frame_rgb
             )
+            hand_mask = detect_hand_occlusion_mask(frame_bgr, hands, width, height)
+            result_rgb = preserve_foreground_hands(result_rgb, frame_rgb, hand_mask)
 
             result_bgr = cv2.cvtColor(result_rgb, cv2.COLOR_RGB2BGR)
             writer.write(result_bgr)
@@ -158,6 +190,8 @@ def main():
     finally:
         cap.release()
         writer.release()
+        if "hands" in locals():
+            hands.close()
 
     # Parent app restores the original audio stream with FFmpeg.
     os.replace(temp, output)
