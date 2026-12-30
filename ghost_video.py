@@ -81,7 +81,7 @@ def stabilize_swapped_frame(previous_target_gray, current_target_gray, previous_
         return current_result
 
     changed = cv2.cvtColor(cv2.absdiff(current_result, original_frame), cv2.COLOR_RGB2GRAY)
-    mask = cv2.dilate(np.where(changed > 18, 255, 0).astype(np.uint8), np.ones((7, 7), np.uint8), 1)
+    mask = cv2.dilate(np.where(changed > 18, 255, 0).astype(np.uint8), np.ones((7, 7), np.uint8), iterations=1)
     mask = cv2.GaussianBlur(mask, (21, 21), 0).astype(np.float32) / 255.0
     photometric_confidence = np.exp(-error / 38.0)
     flow_magnitude = np.linalg.norm(flow, axis=2)
