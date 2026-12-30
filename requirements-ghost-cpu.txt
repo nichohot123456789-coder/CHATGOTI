@@ -1,6 +1,7 @@
 # Dependências de inferência GHOST 2.0 em CPU (Windows / Python 3.10)
 # PyTorch CPU é instalado separadamente pelo instalador.
 opencv-python==4.10.0.84
+mediapipe==0.10.21
 pillow>=10.4.0
 kornia>=0.8.0
 einops>=0.8.0
