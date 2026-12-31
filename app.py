@@ -206,9 +206,9 @@ class FaceEngine:
         cmd = [get_ffmpeg(), "-y", "-i", temp, "-i", video_path, "-map", "0:v:0", "-map", "1:a?", "-c:v", "copy", "-c:a", "aac", "-shortest", output_path]
         try:
             subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NO_CONSOLE_WINDOW)
-        except Exception:
-            # Alguns vídeos não têm áudio ou o FFmpeg pode falhar: preserva o vídeo processado.
-            Path(temp).replace(output_path)
+        except Exception as exc:
+            Path(output_path).unlink(missing_ok=True)
+            raise RuntimeError("Não foi possível finalizar o MP4 e restaurar o áudio original. Verifique se o FFmpeg está disponível e se o vídeo de origem é válido. O resultado incompleto não foi marcado como concluído.") from exc
         else:
             Path(temp).unlink(missing_ok=True)
 
@@ -433,9 +433,10 @@ class App:
             self.status_cb("Restaurando áudio original e finalizando MP4...")
             cmd = [get_ffmpeg(), "-y", "-i", str(temp), "-i", target, "-map", "0:v:0", "-map", "1:a?", "-c:v", "copy", "-c:a", "aac", "-shortest", output]
             try:
-                subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            except Exception:
-                temp.replace(output)
+                subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NO_CONSOLE_WINDOW)
+            except Exception as exc:
+                Path(output).unlink(missing_ok=True)
+                raise RuntimeError("Não foi possível finalizar o MP4 e restaurar o áudio original. Verifique se o FFmpeg está disponível e se o vídeo de origem é válido. Nenhum resultado sem áudio foi marcado como concluído.") from exc
             else:
                 temp.unlink(missing_ok=True)
             log_path.unlink(missing_ok=True)
