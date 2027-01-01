@@ -218,6 +218,21 @@ def main():
             raise RuntimeError("Não foi possível corrigir imports EMOCA em: " + ", ".join(remaining))
         print("Imports EMOCA já estavam corrigidos; continuando a instalação.", flush=True)
 
+    # Remove stale training/telemetry packages left by older installers.
+    # wandb is not used for inference and its recent OpenTelemetry stack
+    # requires protobuf>=5, conflicting with MediaPipe 0.10.21 (<5).
+    run([
+        PYTHON, "-m", "pip", "uninstall", "-y",
+        "wandb",
+        "opentelemetry-proto",
+        "opentelemetry-exporter-otlp-proto-common",
+        "opentelemetry-exporter-otlp-proto-grpc",
+        "opentelemetry-exporter-otlp-proto-http",
+        "opentelemetry-sdk",
+        "opentelemetry-api",
+        "opentelemetry-semantic-conventions",
+    ], cwd=GHOST_DIR)
+
     # Import the exact module that previously failed, not only the GUI app.
     smoke_test = (
         "import torch; "
