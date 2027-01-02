@@ -228,9 +228,9 @@ def main():
     if not train_blender.is_file():
         raise RuntimeError("Arquivo train_blender.py não encontrado no GHOST.")
     train_blender_text = train_blender.read_text(encoding="utf-8")
-    train_blender_text = train_blender_text.replace("\\nimport wandb\\n", "\\n")
+    train_blender_text = train_blender_text.replace("\nimport wandb\n", "\n")
     train_blender_text = train_blender_text.replace(
-        "\\nfrom lightning.pytorch.loggers import WandbLogger\\n", "\\n"
+        "\nfrom lightning.pytorch.loggers import WandbLogger\n", "\n"
     )
     if "import wandb" in train_blender_text or "from lightning.pytorch.loggers import WandbLogger" in train_blender_text:
         raise RuntimeError("Não foi possível desativar imports de treinamento do WandB no GHOST.")
