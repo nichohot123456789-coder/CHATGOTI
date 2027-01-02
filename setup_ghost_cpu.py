@@ -62,6 +62,21 @@ def download(url, destination, attempts=3):
             print(f"Falha no download ({attempt}/{attempts}): {exc}", flush=True)
     raise RuntimeError(f"Não foi possível baixar {url}: {last_error}")
 
+def patch_training_only_wandb_imports(ghost_dir):
+    """Remove optional W&B imports used only by upstream training code."""
+    train_blender = Path(ghost_dir) / "train_blender.py"
+    if not train_blender.is_file():
+        raise RuntimeError("Arquivo train_blender.py não encontrado no GHOST.")
+    source = train_blender.read_text(encoding="utf-8")
+    patched = source.replace("\nimport wandb\n", "\n")
+    patched = patched.replace(
+        "\nfrom lightning.pytorch.loggers import WandbLogger\n", "\n"
+    )
+    if "import wandb" in patched or "from lightning.pytorch.loggers import WandbLogger" in patched:
+        raise RuntimeError("Não foi possível desativar imports de treinamento do WandB no GHOST.")
+    train_blender.write_text(patched, encoding="utf-8")
+
+
 def main():
     if os.name != "nt":
         raise SystemExit("Este instalador foi feito para Windows 10/11.")
@@ -218,23 +233,7 @@ def main():
             raise RuntimeError("Não foi possível corrigir imports EMOCA em: " + ", ".join(remaining))
         print("Imports EMOCA já estavam corrigidos; continuando a instalação.", flush=True)
 
-    # GHOST's inference app imports BlenderModule from train_blender.py.
-    # Upstream imports Weights & Biases unconditionally even though inference
-    # never uses its training logger. We intentionally omit wandb from this
-    # CPU inference environment (its telemetry stack conflicts with MediaPipe's
-    # protobuf<5 requirement), so remove only the two training-only imports.
-    # Keep this patch idempotent for users retrying a failed installation.
-    train_blender = GHOST_DIR / "train_blender.py"
-    if not train_blender.is_file():
-        raise RuntimeError("Arquivo train_blender.py não encontrado no GHOST.")
-    train_blender_text = train_blender.read_text(encoding="utf-8")
-    train_blender_text = train_blender_text.replace("\nimport wandb\n", "\n")
-    train_blender_text = train_blender_text.replace(
-        "\nfrom lightning.pytorch.loggers import WandbLogger\n", "\n"
-    )
-    if "import wandb" in train_blender_text or "from lightning.pytorch.loggers import WandbLogger" in train_blender_text:
-        raise RuntimeError("Não foi possível desativar imports de treinamento do WandB no GHOST.")
-    train_blender.write_text(train_blender_text, encoding="utf-8")
+    patch_training_only_wandb_imports(GHOST_DIR)
 
     # Remove stale training/telemetry packages left by older installers.
     # wandb is not used for inference and its recent OpenTelemetry stack
