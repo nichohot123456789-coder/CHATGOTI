@@ -39,6 +39,8 @@ jobs:
           pip install pyinstaller
       - name: Validate Python sources
         run: python -m compileall -q app.py ghost_video.py setup_ghost_cpu.py
+      - name: Test GHOST installer compatibility patches
+        run: python -m unittest discover -s tests -v
       - name: Build executable
         run: pyinstaller --noconfirm --clean --windowed --name "ACE SWAPPING PRO" --collect-all insightface --collect-all onnxruntime --collect-all cv2 --collect-all imageio_ffmpeg app.py
       - name: Include CPU head-swap installer
