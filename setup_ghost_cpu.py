@@ -232,8 +232,15 @@ def main():
         "opentelemetry-semantic-conventions",
     ], cwd=GHOST_DIR)
 
+    # Reinstall the API explicitly: uninstalling stale exporters can leave an
+    # incomplete opentelemetry namespace in environments from failed retries.
+    # FastAPI/Gradio import opentelemetry.context during startup.
+    run([PYTHON, "-m", "pip", "install", "--upgrade", "opentelemetry-api>=1.20,<2"], cwd=GHOST_DIR)
+
     # Import the exact module that previously failed, not only the GUI app.
     smoke_test = (
+        "from opentelemetry import context as otel_context; "
+        "assert otel_context is not None; "
         "import torch; "
         "assert not torch.cuda.is_available(); "
         "from repos.EMOCA.gdl.datasets.ImageDatasetHelpers import bbox2point; "
