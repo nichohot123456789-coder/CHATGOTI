@@ -218,6 +218,24 @@ def main():
             raise RuntimeError("Não foi possível corrigir imports EMOCA em: " + ", ".join(remaining))
         print("Imports EMOCA já estavam corrigidos; continuando a instalação.", flush=True)
 
+    # GHOST's inference app imports BlenderModule from train_blender.py.
+    # Upstream imports Weights & Biases unconditionally even though inference
+    # never uses its training logger. We intentionally omit wandb from this
+    # CPU inference environment (its telemetry stack conflicts with MediaPipe's
+    # protobuf<5 requirement), so remove only the two training-only imports.
+    # Keep this patch idempotent for users retrying a failed installation.
+    train_blender = GHOST_DIR / "train_blender.py"
+    if not train_blender.is_file():
+        raise RuntimeError("Arquivo train_blender.py não encontrado no GHOST.")
+    train_blender_text = train_blender.read_text(encoding="utf-8")
+    train_blender_text = train_blender_text.replace("\\nimport wandb\\n", "\\n")
+    train_blender_text = train_blender_text.replace(
+        "\\nfrom lightning.pytorch.loggers import WandbLogger\\n", "\\n"
+    )
+    if "import wandb" in train_blender_text or "from lightning.pytorch.loggers import WandbLogger" in train_blender_text:
+        raise RuntimeError("Não foi possível desativar imports de treinamento do WandB no GHOST.")
+    train_blender.write_text(train_blender_text, encoding="utf-8")
+
     # Remove stale training/telemetry packages left by older installers.
     # wandb is not used for inference and its recent OpenTelemetry stack
     # requires protobuf>=5, conflicting with MediaPipe 0.10.21 (<5).
@@ -243,6 +261,8 @@ def main():
         "assert otel_context is not None; "
         "import torch; "
         "assert not torch.cuda.is_available(); "
+        "import train_blender; "
+        "assert hasattr(train_blender, 'BlenderModule'); "
         "from repos.EMOCA.gdl.datasets.ImageDatasetHelpers import bbox2point; "
         "import app; "
         "assert hasattr(app, 'GhostPipeline'); "
