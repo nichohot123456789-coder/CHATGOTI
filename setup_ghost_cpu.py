@@ -229,7 +229,6 @@ def main():
         "opentelemetry-exporter-otlp-proto-grpc",
         "opentelemetry-exporter-otlp-proto-http",
         "opentelemetry-sdk",
-        "opentelemetry-api",
         "opentelemetry-semantic-conventions",
     ], cwd=GHOST_DIR)
 
